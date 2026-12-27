@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>xtty</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.laputa-systems.xtty</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>XTTY</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- macOS stops a program in the terminal that asks for one of these
+	     unless the terminal says why. -->
+	<key>NSAppleEventsUsageDescription</key>
+	<string>A program running within XTTY would like to use AppleScript.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>A program running within XTTY would like to access your system's audio.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>A program running within XTTY would like to use Bluetooth.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>A program running within XTTY would like to access your Calendar.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>A program running within XTTY would like to use the camera.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>A program running within XTTY would like to access your Contacts.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>A program running within XTTY would like to access the local network.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>A program running within XTTY would like to access your location information.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>A program running within XTTY would like to use your microphone.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>A program running within XTTY would like to access motion data.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>A program running within XTTY would like to access your Photo Library.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>A program running within XTTY would like to access your reminders.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>A program running within XTTY would like to use speech recognition.</string>
+</dict>
+</plist>

@@ -4,7 +4,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 #[repr(C)]
 pub struct Engine {
@@ -19,6 +19,7 @@ pub struct Options {
     pub scale: f32,
     pub argv: *const *const c_char,
     pub argc: usize,
+    pub terminfo: *const c_char,
     pub sound: bool,
     pub crt_effect: bool,
     pub native_layer: bool,
@@ -139,7 +140,7 @@ mod tests {
     #[test]
     fn layout_matches_engine() {
         let ours = layout! {
-            Options { abi_version, width, height, scale, argv, argc, sound, crt_effect, native_layer, wakeup, userdata }
+            Options { abi_version, width, height, scale, argv, argc, terminfo, sound, crt_effect, native_layer, wakeup, userdata }
             Rect { x, y, width, height }
             Frame { pixels, pixels_len, width, height, revision, damage, damage_len }
             Snapshot { bells, columns, rows, cell_width, cell_height, child_exited, close_requested, paste_requested, mouse_shape }

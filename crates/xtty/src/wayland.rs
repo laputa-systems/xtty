@@ -392,7 +392,7 @@ impl Window {
         let wake = move || {
             let _ = rustix::io::write(&wakeup, &1u64.to_ne_bytes());
         };
-        match Engine::new(self.geometry(), &command, self.features, wake) {
+        match Engine::new(self.geometry(), &command, crate::terminfo().as_deref(), self.features, wake) {
             Ok(engine) => self.engine = Some(engine),
             Err(error) => self.fail(error),
         }

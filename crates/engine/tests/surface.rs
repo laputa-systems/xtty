@@ -1,6 +1,7 @@
 //! Drives the real engine: PTY child, terminal, renderer and pixels.
 //! One test function, because a process holds at most one engine.
 
+use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -16,9 +17,9 @@ struct Host {
 }
 
 impl Host {
-    fn new(argv: &[&str], features: Features) -> Self {
+    fn new(argv: &[&str], terminfo: Option<&Path>, features: Features) -> Self {
         let main = thread::current();
-        let engine = Engine::new(GEOMETRY, argv, features, move || main.unpark()).unwrap();
+        let engine = Engine::new(GEOMETRY, argv, terminfo, features, move || main.unpark()).unwrap();
         Self { engine, pixels: Vec::new(), size: (0, 0) }
     }
 
@@ -50,19 +51,18 @@ fn surface_runs_a_child_and_renders_it() {
     for (geometry, argv) in [
         (Geometry { width: 0, ..GEOMETRY }, &["/bin/cat"][..]),
         (Geometry { scale: f32::NAN, ..GEOMETRY }, &["/bin/cat"]),
-        (GEOMETRY, &[]),
     ] {
-        assert!(matches!(Engine::new(geometry, argv, Features::NONE, || {}), Err(Error::InvalidArgument)));
+        assert!(matches!(Engine::new(geometry, argv, None, Features::NONE, || {}), Err(Error::InvalidArgument)));
     }
 
     // A true-colour background fills exactly the cells the child painted.
-    let mut host = Host::new(&["/bin/sh", "-c", r"printf '\033[48;2;10;200;30m    \033[0m\a'; exec cat"], Features::NONE);
+    let mut host = Host::new(&["/bin/sh", "-c", r"printf '\033[48;2;10;200;30m    \033[0m\a'; exec cat"], None, Features::NONE);
     host.pump_until("the painted cells", |pixels, size, state| {
         let cells = 4 * state.cell_width as usize * state.cell_height as usize;
         size == (800, 600) && state.bells == 1 && count(pixels, [10, 200, 30]) == cells
     });
     assert!(matches!(
-        Engine::new(GEOMETRY, &["/bin/cat"], Features::NONE, || {}),
+        Engine::new(GEOMETRY, &["/bin/cat"], None, Features::NONE, || {}),
         Err(Error::AlreadyExists)
     ));
 
@@ -102,11 +102,17 @@ fn surface_runs_a_child_and_renders_it() {
     drop(host);
 
     // The terminal's reply reaches the child byte for byte: the child paints
-    // only after reading exactly that reply, then exits. Sound is on but no key
-    // or bell plays, so this covers its start, its mute target and its stop.
+    // only after reading exactly that reply, then exits. It also checks the
+    // terminal it was told about. Sound is on but no key or bell plays, so this
+    // covers its start, its mute target and its stop.
     let script = r#"stty raw -echo; printf '\033[5n'; reply=$(dd bs=1 count=4 2>/dev/null)
-        [ "$reply" = "$(printf '\033[0n')" ] && [ "$GHOSTTY_MUTE_PID" = "$1" ] && printf '\033[48;2;30;10;200m \033[0m'"#;
-    let mut host = Host::new(&["/bin/sh", "-c", script, "sh", &std::process::id().to_string()], Features { sound: true, ..Features::NONE });
+        [ "$reply" = "$(printf '\033[0n')" ] && [ "$GHOSTTY_MUTE_PID" = "$1" ] &&
+        [ "$TERM $TERMINFO" = "xterm-ghostty /a database" ] && printf '\033[48;2;30;10;200m \033[0m'"#;
+    let mut host = Host::new(
+        &["/bin/sh", "-c", script, "sh", &std::process::id().to_string()],
+        Some(Path::new("/a database")),
+        Features { sound: true, ..Features::NONE },
+    );
     host.pump_until("the reply and the exit", |pixels, _, state| {
         state.child_exited
             && count(pixels, [30, 10, 200]) == state.cell_width as usize * state.cell_height as usize
@@ -117,6 +123,7 @@ fn surface_runs_a_child_and_renders_it() {
     // loses focus. The software renderer redraws only the highlight.
     let mut host = Host::new(
         &["/bin/sh", "-c", r"printf '\033[2J\033[H\033[48;2;10;200;30m    \033[0m\a'; exec cat"],
+        None,
         Features { crt_effect: true, ..Features::NONE },
     );
     host.engine.focus(true).unwrap();

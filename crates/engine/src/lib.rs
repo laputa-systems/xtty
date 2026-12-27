@@ -4,6 +4,8 @@
 
 use std::ffi::{CString, c_int, c_void};
 use std::marker::PhantomData;
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 use std::ptr::NonNull;
 use std::{fmt, ptr, slice};
 
@@ -215,32 +217,37 @@ unsafe extern "C" fn wake(userdata: *mut c_void) {
 }
 
 impl Engine {
-    /// Starts `argv` on a new PTY, and draws frames for `take_frame`. `wakeup`
-    /// runs on engine threads when `tick` has work; it should only signal the
-    /// host's event loop.
+    /// Starts `argv` on a new PTY, or the user's login shell when it is empty,
+    /// and draws frames for `take_frame`. `terminfo` is a compiled database
+    /// that describes xterm-ghostty; programs see xterm-256color without one.
+    /// `wakeup` runs on engine threads when `tick` has work; it should only
+    /// signal the host's event loop.
     pub fn new(
         geometry: Geometry,
         argv: &[&str],
+        terminfo: Option<&Path>,
         features: Features,
         wakeup: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
-        Self::start(geometry, argv, features, false, wakeup)
+        Self::start(geometry, argv, terminfo, features, false, wakeup)
     }
 
-    /// As `new`, but draws into `layer` instead.
+    /// As `new`, but draws into the layer that `layer` returns, not into frames.
     #[cfg(target_os = "macos")]
     pub fn with_layer(
         geometry: Geometry,
         argv: &[&str],
+        terminfo: Option<&Path>,
         features: Features,
         wakeup: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
-        Self::start(geometry, argv, features, true, wakeup)
+        Self::start(geometry, argv, terminfo, features, true, wakeup)
     }
 
     fn start(
         geometry: Geometry,
         argv: &[&str],
+        terminfo: Option<&Path>,
         features: Features,
         native_layer: bool,
         wakeup: impl Fn() + Send + Sync + 'static,
@@ -251,6 +258,10 @@ impl Engine {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| Error::InvalidArgument)?;
         let pointers: Vec<_> = args.iter().map(|arg| arg.as_ptr()).collect();
+        let terminfo = terminfo
+            .map(|dir| CString::new(dir.as_os_str().as_bytes()))
+            .transpose()
+            .map_err(|_| Error::InvalidArgument)?;
         let wakeup: Box<Wakeup> = Box::new(Box::new(wakeup));
         let options = sys::Options {
             abi_version: sys::ABI_VERSION,
@@ -259,6 +270,7 @@ impl Engine {
             scale: geometry.scale,
             argv: pointers.as_ptr(),
             argc: pointers.len(),
+            terminfo: terminfo.as_ref().map_or(ptr::null(), |dir| dir.as_ptr()),
             sound: features.sound,
             crt_effect: features.crt_effect,
             native_layer,

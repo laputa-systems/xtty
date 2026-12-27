@@ -703,7 +703,7 @@ pub fn open(
     window.setTitle(ns_string!("XTTY"));
 
     let pending = Arc::new(AtomicBool::new(false));
-    let mut engine = Engine::with_layer(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, features, move || {
+    let mut engine = Engine::with_layer(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, crate::terminfo().as_deref(), features, move || {
         if pending.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -716,9 +716,9 @@ pub fn open(
         });
     })?;
 
-    let layer = engine.layer().ok_or(Error::Failed)?;
+    let layer = engine.layer().expect("with_layer makes a layer");
     // SAFETY: the engine returns a live CALayer, which this retains.
-    let layer: Retained<CALayer> = unsafe { Retained::retain(layer.as_ptr().cast()) }.ok_or(Error::Failed)?;
+    let layer: Retained<CALayer> = unsafe { Retained::retain(layer.as_ptr().cast()) }.expect("the layer is not null");
 
     let view = TerminalView::alloc(mtm).set_ivars(Ivars {
         engine: RefCell::new(Some(engine)),
