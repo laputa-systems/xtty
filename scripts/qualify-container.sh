@@ -2,16 +2,21 @@
 # Runs the probe in each terminal under Sway, inside the Alpine container that
 # qualify.sh starts, and judges the reports.
 set -eu
-apk add -q font-dejavu foot mesa-dri-gallium sway xkbcli xkeyboard-config >/dev/null
+apk add -q font-dejavu foot grim mesa-dri-gallium ncurses-terminfo-base sway tmux xkbcli xkeyboard-config >/dev/null
 # Containers may not run a file with capabilities. A copy has none.
 cp /usr/bin/sway /usr/local/bin/sway
-cargo build -q --locked --package xtty --package qualify
+# The oracle draws its built-in font only when the system has it too, and reads
+# its default theme from a file.
+mkdir -p /usr/share/fonts/glasstty /root/.config/ghostty/themes
+cp "$(dirname "$ORACLE")/assets/GlassTTY-Soft.ttf" /usr/share/fonts/glasstty/
+cp "$(dirname "$ORACLE")/assets/Black Phosphor" /root/.config/ghostty/themes/
+cargo build -q --locked --package xtty --bins --examples --package qualify
 
 XDG_RUNTIME_DIR=$(mktemp -d)
 export XDG_RUNTIME_DIR
-export WAYLAND_DISPLAY=wayland-1 GHOSTTY_LOG=no-stderr
+export PREFIX WAYLAND_DISPLAY=wayland-1 SWAYSOCK="$XDG_RUNTIME_DIR/sway.sock" GHOSTTY_LOG=no-stderr
 cd "$XDG_RUNTIME_DIR"
-printf 'xwayland disable\noutput HEADLESS-1 resolution 1280x720\n' >config
+printf 'xwayland disable\ndefault_border none\noutput HEADLESS-1 resolution 1280x720\n' >config
 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
 	env -u WAYLAND_DISPLAY sway --config config >sway.log 2>&1 &
 sway=$!
@@ -30,12 +35,17 @@ done
 observe() {
 	name=$1
 	shift
-	timeout -k 10 300 "$@" /bin/sh -c 'exec /target/debug/qualify probe "$1" 2>"$1.error"' sh "$PWD/$name" >"$name.log" 2>&1 || :
-	[ -f "$name" ] || { cat "$name.log" "$name.error" >&2; echo "qualify: the probe did not finish in the $name" >&2; exit 1; }
+	timeout -k 10 900 "$@" /bin/sh -c 'exec /target/debug/qualify probe "$1" $PREFIX 2>"$1.error"' sh "$PWD/$name" >"$name.log" 2>&1 || :
+	[ -f "$name" ] || { cat "$name.log" "$name.error" >&2; cp -R "$name.frames" /output/ || :; echo "qualify: the probe did not finish in the $name" >&2; exit 1; }
 }
+PREFIX=function-key-prefix
 observe oracle "$ORACLE" -e
+PREFIX=
 observe ghostty "$GHOSTTY" -e
-observe xtty /target/debug/xtty --
+observe xtty /target/debug/examples/still
 observe foot foot
-/target/debug/qualify judge oracle foot ghostty xtty
-echo "qualify: $(($(wc -l <xtty) - 1)) cases agree"
+if ! /target/debug/qualify judge oracle foot ghostty xtty; then
+	cp -R ./*.frames /output/
+	exit 1
+fi
+echo "qualify: $(($(wc -l <xtty) - 1)) cases and $(find xtty.frames -type f | wc -l) frames agree"

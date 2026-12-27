@@ -14,7 +14,9 @@ oracle=$(cat oracle.lock)
 revision=${2:-$oracle}
 program=$PWD/.work/oracle/$revision-$arch/ghostty
 source=$PWD/.work/oracle/source
-[ ! -x "$program" ] || exit 0
+if [ -x "$program" ] && [ -d "$(dirname "$program")/assets" ]; then
+	exit 0
+fi
 
 mkdir -p .work/oracle "$(dirname "$program")"
 [ -d "$source" ] || git init -q "$source"
@@ -30,4 +32,4 @@ docker run --rm --platform "linux/$host" \
 	-v "$PWD/scripts:/scripts:ro" \
 	-v "$(dirname "$program"):/output" \
 	-v "xtty-$host-oracle:/cache" \
-	alpine:3 sh /scripts/oracle-container.sh "$arch" "$profile"
+	alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e sh /scripts/oracle-container.sh "$arch" "$profile"
