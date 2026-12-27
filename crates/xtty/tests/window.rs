@@ -27,6 +27,9 @@ mod macos {
 
     const DEADLINE: Duration = Duration::from_secs(20);
 
+    // The unsafe blocks below read constants AppKit initialises before main, or
+    // send a documented selector with its declared argument types.
+
     fn wait(what: &str, mut done: impl FnMut() -> bool) {
         let start = Instant::now();
         while !done() {

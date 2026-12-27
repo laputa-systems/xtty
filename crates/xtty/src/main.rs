@@ -6,7 +6,7 @@ use std::{env, fs, io, thread};
 
 use xtty_engine::{Engine, Geometry};
 
-const USAGE: &str = "usage: xtty [COMMAND [ARG...]]
+const USAGE: &str = "usage: xtty [--] [COMMAND [ARG...]]
        xtty --version
        xtty --headless OUT.ppm COMMAND [ARG...]
 
@@ -21,7 +21,7 @@ fn main() -> ExitCode {
     let mut texts = Vec::with_capacity(args.len());
     for arg in &args {
         let Some(text) = arg.to_str() else {
-            eprintln!("xtty: argument {arg:?} is not valid UTF-8");
+            eprintln!("xtty: argument {arg:?} is not valid UTF-8; see xtty --help");
             return ExitCode::from(2);
         };
         texts.push(text);
@@ -38,6 +38,7 @@ fn main() -> ExitCode {
         ["--headless", output, command @ ..] if !command.is_empty() => {
             capture(command).and_then(|ppm| Ok(fs::write(output, ppm)?))
         }
+        ["--", command @ ..] if !command.is_empty() => window(command),
         [first, ..] if first.starts_with('-') => {
             eprintln!("xtty: cannot use {first} this way; see xtty --help");
             return ExitCode::from(2);

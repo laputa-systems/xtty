@@ -78,12 +78,14 @@ define_class!(
 
         #[unsafe(method(setFrameSize:))]
         fn set_frame_size(&self, size: NSSize) {
+            // SAFETY: this is the overridden NSView method with its signature.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
             self.geometry_changed();
         }
 
         #[unsafe(method(viewDidChangeBackingProperties))]
         fn backing_changed(&self) {
+            // SAFETY: this is the overridden NSView method with its signature.
             let _: () = unsafe { msg_send![super(self), viewDidChangeBackingProperties] };
             self.geometry_changed();
         }
@@ -463,12 +465,16 @@ impl TerminalView {
         let texts = committed.iter().map(String::as_str).filter(|text| !is_control(text));
 
         if was_composing && !committed.is_empty() {
-            texts.for_each(|text| self.commit(text));
+            for text in texts {
+                self.commit(text);
+            }
             if moves_after_commit(event) {
                 self.key(event, Some(&translated), action, "", false);
             }
         } else if !committed.is_empty() {
-            texts.for_each(|text| self.key(event, Some(&translated), action, text, false));
+            for text in texts {
+                self.key(event, Some(&translated), action, text, false);
+            }
         } else {
             let raw = event.characters().map(|text| text.to_string()).unwrap_or_default();
             if !is_control(&raw) {
@@ -665,7 +671,7 @@ pub fn run(mtm: MainThreadMarker, command: &[&str]) -> Result<(), Error> {
     let (window, view) = open(mtm, command, NSPasteboard::generalPasteboard())?;
     window.center();
     window.makeKeyAndOrderFront(None);
-    #[allow(deprecated, reason = "activate() only asks the active app to yield, so a shell launch stays behind it")]
+    #[expect(deprecated, reason = "activate() only asks the active app to yield, so a shell launch stays behind it")]
     app.activateIgnoringOtherApps(true);
     app.run();
     view.close()

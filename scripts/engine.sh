@@ -12,6 +12,9 @@ source=$PWD/.work/ghostty
 
 # An interrupted install must not look like a finished one.
 staging=$prefix.partial
+trap 'rm -rf "$staging"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 rm -rf "$staging"
 mkdir -p .work
 [ -d "$source" ] || git init -q "$source"
