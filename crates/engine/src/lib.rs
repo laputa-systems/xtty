@@ -1,0 +1,213 @@
+//! Safe ownership over the Ghostty engine: a full terminal surface with its
+//! PTY, input encoder, fonts and software renderer. The host supplies the
+//! window, event loop and audio.
+
+use std::{
+    ffi::{CString, c_int, c_void},
+    fmt,
+    marker::PhantomData,
+    ptr::{self, NonNull},
+    slice,
+};
+
+mod sys;
+
+pub use sys::{Rect, State};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    InvalidArgument,
+    /// The engine owns process-wide state, so only one may exist at a time.
+    AlreadyExists,
+    Failed,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Error::InvalidArgument => "the engine rejected an argument",
+            Error::AlreadyExists => "an engine already exists in this process",
+            Error::Failed => "the engine failed; its log has the cause",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
+fn check(status: c_int) -> Result<(), Error> {
+    match status {
+        0 => Ok(()),
+        1 => Err(Error::InvalidArgument),
+        2 => Err(Error::AlreadyExists),
+        _ => Err(Error::Failed),
+    }
+}
+
+/// Surface size in physical pixels, and physical pixels per logical pixel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Geometry {
+    pub width: u32,
+    pub height: u32,
+    pub scale: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Release = 0,
+    Press = 1,
+    Repeat = 2,
+}
+
+/// A key event with the text the host's layout produced for it.
+#[derive(Clone, Copy, Debug)]
+pub struct Key<'a> {
+    /// Position in Ghostty's `input.Key`; 0 is unidentified.
+    pub physical: i32,
+    pub action: Action,
+    /// Bits of Ghostty's `input.Mods`.
+    pub mods: u16,
+    pub consumed_mods: u16,
+    pub unshifted: Option<char>,
+    pub text: &'a str,
+    pub composing: bool,
+}
+
+/// RGBA8, premultiplied, sRGB encoded, top row first, tightly packed.
+#[derive(Clone, Copy)]
+pub struct Frame<'a> {
+    pub pixels: &'a [u8],
+    pub width: u32,
+    pub height: u32,
+    pub revision: u64,
+    /// Regions changed since `revision - 1`. None means the whole frame.
+    pub damage: Option<&'a [Rect]>,
+}
+
+type Wakeup = Box<dyn Fn() + Send + Sync>;
+
+pub struct Engine {
+    raw: NonNull<sys::Engine>,
+    /// Engine threads call through this until `ghostty_engine_free` returns.
+    _wakeup: Box<Wakeup>,
+    /// The engine must stay on the thread that created it.
+    _thread: PhantomData<*mut ()>,
+}
+
+unsafe extern "C" fn wake(userdata: *mut c_void) {
+    // SAFETY: userdata is the Wakeup owned by the Engine, which outlives
+    // every engine thread. A panic here aborts instead of unwinding into Zig.
+    let wakeup = unsafe { &*userdata.cast::<Wakeup>() };
+    wakeup();
+}
+
+impl Engine {
+    /// Starts `argv` on a new PTY. `wakeup` runs on engine threads when
+    /// `tick` has work; it should only signal the host's event loop.
+    pub fn new(
+        geometry: Geometry,
+        argv: &[&str],
+        wakeup: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        let args = argv
+            .iter()
+            .map(|arg| CString::new(*arg))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| Error::InvalidArgument)?;
+        let pointers: Vec<_> = args.iter().map(|arg| arg.as_ptr()).collect();
+        let wakeup: Box<Wakeup> = Box::new(Box::new(wakeup));
+        let options = sys::Options {
+            abi_version: sys::ABI_VERSION,
+            width: geometry.width,
+            height: geometry.height,
+            scale: geometry.scale,
+            argv: pointers.as_ptr(),
+            argc: pointers.len(),
+            wakeup: Some(wake),
+            userdata: ptr::from_ref(&*wakeup).cast_mut().cast(),
+        };
+        let mut raw = ptr::null_mut();
+        // SAFETY: options and the strings it points to outlive the call, and
+        // the wakeup lives until after the engine is freed.
+        check(unsafe { sys::ghostty_engine_new(&options, &mut raw) })?;
+        Ok(Self {
+            raw: NonNull::new(raw).ok_or(Error::Failed)?,
+            _wakeup: wakeup,
+            _thread: PhantomData,
+        })
+    }
+
+    pub fn tick(&mut self) -> Result<(), Error> {
+        // SAFETY: raw is live and Engine is not Send, so this is its thread.
+        check(unsafe { sys::ghostty_engine_tick(self.raw.as_ptr()) })
+    }
+
+    /// The newest completed frame, or None if none completed since the last call.
+    pub fn take_frame(&mut self) -> Option<Frame<'_>> {
+        let mut frame = std::mem::MaybeUninit::<sys::Frame>::uninit();
+        // SAFETY: as for tick. The engine writes the frame when it returns
+        // true and keeps its memory until the next take_frame or free, both
+        // of which need the borrow this frame holds.
+        unsafe {
+            if !sys::ghostty_engine_take_frame(self.raw.as_ptr(), frame.as_mut_ptr()) {
+                return None;
+            }
+            let frame = frame.assume_init();
+            Some(Frame {
+                pixels: slice::from_raw_parts(frame.pixels, frame.pixels_len),
+                width: frame.width,
+                height: frame.height,
+                revision: frame.revision,
+                damage: (!frame.damage.is_null())
+                    .then(|| slice::from_raw_parts(frame.damage, frame.damage_len)),
+            })
+        }
+    }
+
+    pub fn state(&mut self) -> State {
+        let mut state = State::default();
+        // SAFETY: as for tick.
+        unsafe { sys::ghostty_engine_state(self.raw.as_ptr(), &mut state) };
+        state
+    }
+
+    pub fn resize(&mut self, geometry: Geometry) -> Result<(), Error> {
+        // SAFETY: as for tick.
+        check(unsafe {
+            sys::ghostty_engine_resize(self.raw.as_ptr(), geometry.width, geometry.height, geometry.scale)
+        })
+    }
+
+    pub fn focus(&mut self, focused: bool) -> Result<(), Error> {
+        // SAFETY: as for tick.
+        check(unsafe { sys::ghostty_engine_focus(self.raw.as_ptr(), focused) })
+    }
+
+    pub fn key(&mut self, key: Key<'_>) -> Result<(), Error> {
+        let event = sys::Key {
+            key: key.physical,
+            action: key.action as c_int,
+            mods: key.mods,
+            consumed_mods: key.consumed_mods,
+            unshifted_codepoint: key.unshifted.map_or(0, u32::from),
+            text: key.text.as_ptr(),
+            text_len: key.text.len(),
+            composing: key.composing,
+        };
+        // SAFETY: as for tick; the engine copies the event's text.
+        check(unsafe { sys::ghostty_engine_key(self.raw.as_ptr(), &event) })
+    }
+
+    /// Parses bytes as if the child had written them.
+    pub fn feed(&mut self, bytes: &[u8]) {
+        // SAFETY: as for tick; the engine consumes the bytes before returning.
+        unsafe { sys::ghostty_engine_feed(self.raw.as_ptr(), bytes.as_ptr(), bytes.len()) }
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // SAFETY: raw is live and never used again. This joins every engine
+        // thread before the wakeup is dropped.
+        unsafe { sys::ghostty_engine_free(self.raw.as_ptr()) }
+    }
+}

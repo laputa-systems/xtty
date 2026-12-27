@@ -1,0 +1,102 @@
+//! Drives the real engine: PTY child, terminal, renderer and pixels.
+//! One test function, because a process holds at most one engine.
+
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
+use xtty_engine::{Action, Engine, Error, Geometry, Key, State};
+
+const GEOMETRY: Geometry = Geometry { width: 800, height: 600, scale: 1.0 };
+const DEADLINE: Duration = Duration::from_secs(20);
+
+struct Host {
+    engine: Engine,
+    pixels: Vec<u8>,
+    size: (u32, u32),
+}
+
+impl Host {
+    fn new(argv: &[&str]) -> Self {
+        let main = thread::current();
+        let engine = Engine::new(GEOMETRY, argv, move || main.unpark()).unwrap();
+        Self { engine, pixels: Vec::new(), size: (0, 0) }
+    }
+
+    fn pump_until(&mut self, what: &str, mut done: impl FnMut(&[u8], (u32, u32), State) -> bool) {
+        let start = Instant::now();
+        loop {
+            self.engine.tick().unwrap();
+            if let Some(frame) = self.engine.take_frame() {
+                assert_eq!(frame.pixels.len(), frame.width as usize * frame.height as usize * 4);
+                self.pixels.clear();
+                self.pixels.extend_from_slice(frame.pixels);
+                self.size = (frame.width, frame.height);
+            }
+            if done(&self.pixels, self.size, self.engine.state()) {
+                return;
+            }
+            assert!(start.elapsed() < DEADLINE, "timed out waiting for {what}");
+            thread::park_timeout(Duration::from_millis(20));
+        }
+    }
+}
+
+fn count(pixels: &[u8], rgb: [u8; 3]) -> usize {
+    pixels.chunks_exact(4).filter(|p| p[..3] == rgb).count()
+}
+
+#[test]
+fn surface_runs_a_child_and_renders_it() {
+    // A true-colour background fills exactly the cells the child painted.
+    let mut host = Host::new(&["/bin/sh", "-c", r"printf '\033[48;2;10;200;30m    \033[0m\a'; exec cat"]);
+    host.pump_until("the painted cells", |pixels, size, state| {
+        let cells = 4 * state.cell_width as usize * state.cell_height as usize;
+        size == (800, 600) && state.bells == 1 && count(pixels, [10, 200, 30]) == cells
+    });
+    assert!(matches!(
+        Engine::new(GEOMETRY, &["/bin/cat"], || {}),
+        Err(Error::AlreadyExists)
+    ));
+
+    // Bytes split inside an escape sequence parse the same as whole ones.
+    for byte in b"\r\n\x1b[48;2;200;10;30m  \x1b[0m" {
+        host.engine.feed(&[*byte]);
+    }
+    host.pump_until("the fed cells", |pixels, _, state| {
+        count(pixels, [200, 10, 30]) == 2 * state.cell_width as usize * state.cell_height as usize
+    });
+
+    // A key reaches the child through the PTY and its echo is drawn.
+    let before = host.pixels.clone();
+    host.engine
+        .key(Key {
+            physical: 0,
+            action: Action::Press,
+            mods: 0,
+            consumed_mods: 0,
+            unshifted: Some('w'),
+            text: "w",
+            composing: false,
+        })
+        .unwrap();
+    host.pump_until("the echoed key", |pixels, _, _| pixels != before);
+
+    host.engine.resize(Geometry { width: 400, height: 300, scale: 1.0 }).unwrap();
+    host.pump_until("the resized frame", |_, size, _| size == (400, 300));
+    assert_eq!(
+        host.engine.resize(Geometry { width: 0, height: 300, scale: 1.0 }),
+        Err(Error::InvalidArgument)
+    );
+    drop(host);
+
+    // The terminal's reply reaches the child byte for byte: the child paints
+    // only after reading exactly that reply, then exits.
+    let script = r#"stty raw -echo; printf '\033[5n'; reply=$(dd bs=1 count=4 2>/dev/null)
+        [ "$reply" = "$(printf '\033[0n')" ] && printf '\033[48;2;30;10;200m \033[0m'"#;
+    let mut host = Host::new(&["/bin/sh", "-c", script]);
+    host.pump_until("the reply and the exit", |pixels, _, state| {
+        state.child_exited
+            && count(pixels, [30, 10, 200]) == state.cell_width as usize * state.cell_height as usize
+    });
+}
