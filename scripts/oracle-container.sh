@@ -4,10 +4,11 @@
 # under Rosetta.
 set -eu
 arch=$1
+profile=$2
 host=$(uname -m)
 
 # The Zig that Ghostty's .github/tools.lock.json names.
-release=release-0e00b494470e81ec3bb130b45e69a24fedb941e1
+release='release-0e00b494470e81ec3bb130b45e69a24fedb941e1'
 name=zig-0.17.1-$host-unknown-linux-musl
 case $host in
 	aarch64) sum=13053b47187400ea52a0300472000a393602e44b2b8aad257d9ff124bb6a4ee4 ;;
@@ -57,7 +58,10 @@ if [ "$arch" = aarch64 ]; then
 	apk del -q gcc >/dev/null
 fi
 set -- -Dapp-runtime=wayland -Drenderer=software -Doptimize=ReleaseFast \
-	"-Dtarget=$arch-linux-musl" -Dcpu=baseline -Demit-themes=false
+	"-Dtarget=$arch-linux-musl" -Dcpu=baseline
+if [ "$profile" = oracle ]; then
+	set -- "$@" -Demit-themes=false
+fi
 [ -z "$root" ] || set -- "$@" --search-prefix $root/usr
 tries=5
 until zig build "$@" --fetch; do

@@ -20,9 +20,13 @@ mkdir -p .work/oracle "$(dirname "$program")"
 git -C "$source" fetch -q --depth 1 "${GHOSTTY_REPO:-https://github.com/joshuarli/ghostty}" "$revision"
 git -C "$source" checkout -q --detach "$revision"
 host=$(docker info --format "{{.Architecture}}")
+profile=candidate
+if [ "$revision" = "$(cat oracle.lock)" ]; then
+	profile=oracle
+fi
 docker run --rm --platform "linux/$host" \
 	-v "$source:/source:ro" \
 	-v "$PWD/scripts:/scripts:ro" \
 	-v "$(dirname "$program"):/output" \
 	-v "xtty-$host-oracle:/cache" \
-	alpine:3 sh /scripts/oracle-container.sh "$arch"
+	alpine:3 sh /scripts/oracle-container.sh "$arch" "$profile"
