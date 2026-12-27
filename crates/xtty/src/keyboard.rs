@@ -15,9 +15,9 @@ const MAX_KEYMAP_BYTES: u32 = 4 * 1024 * 1024;
 const XKB_OFFSET: u32 = 8;
 
 /// The key that a symbol is printed on. The engine encodes these keys by
-/// position, so a keymap that moves one, such as Escape on Caps Lock, has to
-/// move its position as well.
-const POSITIONS: [(Keysym, u32); 23] = [
+/// position, so when a keymap moves one, such as Escape to Caps Lock, its
+/// position has to move as well. Virtual keyboards number their keys freely.
+const POSITIONS: [(Keysym, u32); 80] = [
     (syms::Escape, 1),
     (syms::BackSpace, 14),
     (syms::Tab, 15),
@@ -28,8 +28,61 @@ const POSITIONS: [(Keysym, u32); 23] = [
     (syms::Shift_R, 54),
     (syms::Alt_L, 56),
     (syms::Caps_Lock, 58),
+    (syms::F1, 59),
+    (syms::F2, 60),
+    (syms::F3, 61),
+    (syms::F4, 62),
+    (syms::F5, 63),
+    (syms::F6, 64),
+    (syms::F7, 65),
+    (syms::F8, 66),
+    (syms::F9, 67),
+    (syms::F10, 68),
+    (syms::F11, 87),
+    (syms::F12, 88),
+    (syms::F13, 183),
+    (syms::F14, 184),
+    (syms::F15, 185),
+    (syms::F16, 186),
+    (syms::F17, 187),
+    (syms::F18, 188),
+    (syms::F19, 189),
+    (syms::F20, 190),
+    (syms::F21, 191),
+    (syms::F22, 192),
+    (syms::F23, 193),
+    (syms::F24, 194),
+    (syms::Num_Lock, 69),
+    (syms::Scroll_Lock, 70),
+    (syms::KP_7, 71),
+    (syms::KP_8, 72),
+    (syms::KP_9, 73),
+    (syms::KP_Subtract, 74),
+    (syms::KP_4, 75),
+    (syms::KP_5, 76),
+    (syms::KP_6, 77),
+    (syms::KP_Add, 78),
+    (syms::KP_1, 79),
+    (syms::KP_2, 80),
+    (syms::KP_3, 81),
+    (syms::KP_0, 82),
+    (syms::KP_Decimal, 83),
+    (syms::KP_Multiply, 55),
+    (syms::KP_Enter, 96),
     (syms::Control_R, 97),
+    (syms::KP_Divide, 98),
+    (syms::Print, 99),
     (syms::Alt_R, 100),
+    (syms::Home, 102),
+    (syms::Up, 103),
+    (syms::Prior, 104),
+    (syms::Left, 105),
+    (syms::Right, 106),
+    (syms::End, 107),
+    (syms::Down, 108),
+    (syms::Next, 109),
+    (syms::Insert, 110),
+    (syms::Delete, 111),
     (syms::KP_Home, 102),
     (syms::KP_Up, 103),
     (syms::KP_Prior, 104),
@@ -39,9 +92,19 @@ const POSITIONS: [(Keysym, u32); 23] = [
     (syms::KP_Down, 108),
     (syms::KP_Next, 109),
     (syms::KP_Insert, 110),
+    (syms::KP_Delete, 111),
+    (syms::KP_Equal, 117),
+    (syms::Pause, 119),
     (syms::Super_L, 125),
     (syms::Super_R, 126),
+    (syms::Menu, 127),
 ];
+
+/// Whether a character belongs on the key with this evdev code. The engine must
+/// not take a letter that a virtual keyboard put elsewhere for, say, Escape.
+fn types_text(key: u32) -> bool {
+    matches!(key, 2..=13 | 16..=27 | 30..=41 | 43..=53 | 57 | 86 | 89 | 124)
+}
 
 /// What each modifier key holds, and the bit for its side.
 const MODIFIERS: [(Keysym, Mods, Mods); 8] = [
@@ -77,7 +140,8 @@ fn mods(mask: ModifierMask) -> Mods {
 pub struct Stroke {
     /// The physical key, before the keymap moved it.
     pub physical: u32,
-    code: u32,
+    /// None when only the text says which key it is.
+    code: Option<u32>,
     action: Action,
     mods: Mods,
     consumed_mods: Mods,
@@ -88,7 +152,7 @@ pub struct Stroke {
 impl Stroke {
     pub fn key(&self) -> Key<'_> {
         Key {
-            code: Some(self.code),
+            code: self.code,
             action: self.action,
             mods: self.mods,
             consumed_mods: self.consumed_mods,
@@ -186,11 +250,10 @@ impl Keyboard {
 
     fn stroke(&mut self, key: u32, action: Action) -> Option<Stroke> {
         let table = self.table.as_ref()?;
-        let code = Keycode::from_evdev(key);
-        let typed = |mask| table.lookup(self.group, mask, code).with_ctrl_transform(false);
+        let typed = |mask| table.lookup(self.group, mask, Keycode::from_evdev(key)).with_ctrl_transform(false);
         let lookup = typed(self.mask);
         let symbol = lookup.into_iter().next().map(|found| found.keysym());
-        let position = POSITIONS.iter().find(|(known, _)| Some(*known) == symbol);
+        let position = POSITIONS.iter().find(|(known, _)| Some(*known) == symbol).map(|(_, position)| *position);
         let printable = |found: kbvm::lookup::KeysymProps| found.char().filter(|c| !c.is_control());
         let text = match action {
             Action::Release => String::new(),
@@ -198,6 +261,7 @@ impl Keyboard {
         };
         let consumed_mods = mods(self.mask & !lookup.remaining_mods());
         let unshifted = typed(ModifierMask::NONE).into_iter().find_map(printable);
+        let code = position.or((unshifted.is_none() || types_text(key)).then_some(key));
 
         // The compositor reports new modifiers only after the key that
         // changed them.
@@ -220,7 +284,7 @@ impl Keyboard {
 
         Some(Stroke {
             physical: key + XKB_OFFSET,
-            code: position.map_or(key, |(_, position)| *position) + XKB_OFFSET,
+            code: code.map(|code| code + XKB_OFFSET),
             action,
             mods: held,
             consumed_mods,
