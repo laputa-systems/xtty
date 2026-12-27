@@ -45,6 +45,10 @@ const SCALE_ONE: u32 = 120;
 /// The axis value compositors send for one wheel step.
 const WHEEL_STEP: f64 = 15.0;
 
+/// Programs that may read copied text at once. One more ends the oldest
+/// transfer, which has most likely stalled.
+const MAX_RECEIVERS: usize = 16;
+
 const MAX_PASTE_BYTES: usize = 64 * 1024 * 1024;
 
 /// How long a refused paste can be confirmed by pasting it again.
@@ -955,6 +959,9 @@ impl Dispatch<wl_data_source::WlDataSource, Arc<str>> for Window {
         match event {
             // The receiver's end of the pipe must not block this thread.
             wl_data_source::Event::Send { fd, .. } if rustix::io::ioctl_fionbio(&fd, true).is_ok() => {
+                if window.outgoing.len() == MAX_RECEIVERS {
+                    window.outgoing.remove(0);
+                }
                 window.outgoing.push(Outgoing { file: File::from(fd), text: Arc::clone(text), written: 0 });
             }
             wl_data_source::Event::Cancelled => source.destroy(),
