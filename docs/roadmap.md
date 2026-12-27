@@ -16,7 +16,9 @@ Owner decisions, 2026-12-27: the font rights are settled. There is no Linux hard
 
 CI task, independent of the steps below: read `docs/development.md` and `docs/fleet.md` in laputa-systems/stuff first, and take the workflow of a current fleet Rust repository as the pattern (`laputa-systems/buildlib/setup` with `kache-restore` and `kache-save`, a locked toolchain, `gh actions-lock`). Run what already passes locally: `make engine test` on macOS arm64, `scripts/test-linux.sh` and `scripts/qualify.sh` on Linux. CI publishes no release.
 
-Next, in order: (1) the no-C closure (XT6), one library at a time, each judged by `make qualify`; (2) frames in the comparison, before the font libraries change. A profile of the CRT effect on Linux came first and removed a C library call per pixel on x86_64, 2.6 times less CPU time for a full redraw. Its latency needs a quiet Linux host and blocks a release, not this work. The engine still contains, on Linux: FreeType, HarfBuzz, Oniguruma, simdutf, the Highway kernels, wuffs, stb and `src/sound/control.c`; on macOS: the same without FreeType and HarfBuzz, plus glslang and SPIRV-Cross. Resume: "resume the dual terminal campaign".
+The first XT6 cut landed at `4b2a2ea` with Ghostty `d857147d81`. The host uses the existing Zig UTF-8, base64 and search routines. Comparing `zig ar t` member basenames against `8d6f955aaf` shows ten fewer objects on each target, including simdutf and Highway. `make engine test` passed on macOS. Both Linux test suites passed and the four terminals agreed on all 138 cases on aarch64 and emulated x86_64. The throughput impact is unmeasured.
+
+Next, continue XT6 one library at a time. Add frame comparison before changing the font libraries. All three archives still contain Oniguruma, Wuffs, stb and `src/sound/control.c`. Linux also has FreeType and HarfBuzz. macOS also has glslang and SPIRV-Cross. Preserve runtime mute control when replacing its POSIX transport. The earlier CRT change reduced CPU time per x86_64 full redraw by 2.6 times under emulation. CRT latency still needs a quiet Linux host before release.
 
 ## Pinned starting inputs
 
