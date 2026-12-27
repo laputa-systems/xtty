@@ -1,34 +1,68 @@
-//! Headless host: runs a command and writes the last frame it drew.
+//! Runs a command in a terminal window, or headless into an image.
 
-use std::{
-    env, fs, io, process::ExitCode, thread,
-    time::{Duration, Instant},
-};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+use std::{env, fs, io, thread};
+
 use xtty_engine::{Engine, Geometry};
 
-const USAGE: &str = "usage: xtty --headless OUT.ppm COMMAND [ARG...]";
+const USAGE: &str = "usage: xtty [COMMAND [ARG...]]
+       xtty --version
+       xtty --headless OUT.ppm COMMAND [ARG...]
+
+Runs COMMAND, or $SHELL, in a terminal window. With --headless, writes the
+last frame COMMAND drew to OUT.ppm instead.";
 
 /// A frame counts as final once the engine has been quiet this long.
 const SETTLE: Duration = Duration::from_millis(500);
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let ["--headless", output, command @ ..] = args.as_slice() else {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
-    };
-    if command.is_empty() {
-        eprintln!("{USAGE}");
-        return ExitCode::from(2);
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut texts = Vec::with_capacity(args.len());
+    for arg in &args {
+        let Some(text) = arg.to_str() else {
+            eprintln!("xtty: argument {arg:?} is not valid UTF-8");
+            return ExitCode::from(2);
+        };
+        texts.push(text);
     }
-    match capture(command).and_then(|ppm| Ok(fs::write(output, ppm)?)) {
+    let result = match texts.as_slice() {
+        ["-h" | "--help"] => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        ["--version"] => {
+            println!("xtty {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        ["--headless", output, command @ ..] if !command.is_empty() => {
+            capture(command).and_then(|ppm| Ok(fs::write(output, ppm)?))
+        }
+        [first, ..] if first.starts_with('-') => {
+            eprintln!("xtty: cannot use {first} this way; see xtty --help");
+            return ExitCode::from(2);
+        }
+        [] => env::var("SHELL").map_err(Into::into).and_then(|shell| window(&[&shell])),
+        command => window(command),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("xtty: {error}");
             ExitCode::FAILURE
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn window(command: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    let mtm = objc2::MainThreadMarker::new().expect("main runs on the main thread");
+    Ok(xtty::macos::run(mtm, command)?)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn window(_: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    Err(io::Error::other("windows are only supported on macOS; use --headless").into())
 }
 
 fn capture(command: &[&str]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {

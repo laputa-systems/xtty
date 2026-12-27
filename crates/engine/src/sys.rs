@@ -4,7 +4,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 #[repr(C)]
 pub struct Engine {
@@ -45,7 +45,7 @@ pub struct Frame {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
-pub struct State {
+pub struct Snapshot {
     pub bells: u64,
     pub columns: u32,
     pub rows: u32,
@@ -53,11 +53,31 @@ pub struct State {
     pub cell_height: u32,
     pub child_exited: bool,
     pub close_requested: bool,
+    /// Answer with [`Engine::paste`](crate::Engine::paste), using empty text
+    /// when the clipboard has none.
+    pub paste_requested: bool,
+}
+
+/// The middle of the bottom edge of the cursor's cell, in logical pixels from
+/// the top left corner, and the size of the uncommitted text there.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ImePoint {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[repr(C)]
+pub struct Bytes {
+    pub ptr: *const u8,
+    pub len: usize,
 }
 
 #[repr(C)]
 pub struct Key {
-    pub key: c_int,
+    pub keycode: u32,
     pub action: c_int,
     pub mods: u16,
     pub consumed_mods: u16,
@@ -65,18 +85,28 @@ pub struct Key {
     pub text: *const u8,
     pub text_len: usize,
     pub composing: bool,
+    pub text_only: bool,
 }
 
 unsafe extern "C" {
-    pub fn ghostty_engine_new(options: *const Options, out: *mut *mut Engine) -> c_int;
-    pub fn ghostty_engine_free(engine: *mut Engine);
-    pub fn ghostty_engine_tick(engine: *mut Engine) -> c_int;
-    pub fn ghostty_engine_take_frame(engine: *mut Engine, out: *mut Frame) -> bool;
-    pub fn ghostty_engine_state(engine: *mut Engine, out: *mut State);
-    pub fn ghostty_engine_resize(engine: *mut Engine, width: u32, height: u32, scale: f32) -> c_int;
-    pub fn ghostty_engine_focus(engine: *mut Engine, focused: bool) -> c_int;
-    pub fn ghostty_engine_key(engine: *mut Engine, key: *const Key) -> c_int;
-    pub fn ghostty_engine_feed(engine: *mut Engine, bytes: *const u8, len: usize);
+    pub unsafe fn ghostty_engine_new(options: *const Options, out: *mut *mut Engine) -> c_int;
+    pub unsafe fn ghostty_engine_free(engine: *mut Engine);
+    pub unsafe fn ghostty_engine_tick(engine: *mut Engine) -> c_int;
+    pub unsafe fn ghostty_engine_take_frame(engine: *mut Engine, out: *mut Frame) -> bool;
+    pub unsafe fn ghostty_engine_snapshot(engine: *mut Engine, out: *mut Snapshot);
+    pub unsafe fn ghostty_engine_resize(engine: *mut Engine, width: u32, height: u32, scale: f32) -> c_int;
+    pub unsafe fn ghostty_engine_focus(engine: *mut Engine, focused: bool) -> c_int;
+    pub unsafe fn ghostty_engine_key(engine: *mut Engine, key: *const Key) -> c_int;
+    pub unsafe fn ghostty_engine_translation_mods(engine: *mut Engine, mods: u16) -> u16;
+    pub unsafe fn ghostty_engine_preedit(engine: *mut Engine, text: *const u8, len: usize) -> c_int;
+    pub unsafe fn ghostty_engine_ime_point(engine: *mut Engine, out: *mut ImePoint);
+    pub unsafe fn ghostty_engine_mouse_move(engine: *mut Engine, x: f32, y: f32, mods: u16) -> c_int;
+    pub unsafe fn ghostty_engine_mouse_button(engine: *mut Engine, button: c_int, pressed: bool, mods: u16) -> c_int;
+    pub unsafe fn ghostty_engine_scroll(engine: *mut Engine, x: f64, y: f64, precise: bool) -> c_int;
+    pub unsafe fn ghostty_engine_paste(engine: *mut Engine, text: *const u8, len: usize, confirmed: bool) -> c_int;
+    pub unsafe fn ghostty_engine_take_copied(engine: *mut Engine) -> Bytes;
+    pub unsafe fn ghostty_engine_title(engine: *mut Engine) -> Bytes;
+    pub unsafe fn ghostty_engine_feed(engine: *mut Engine, bytes: *const u8, len: usize);
 }
 
 #[cfg(test)]
@@ -85,8 +115,8 @@ mod tests {
     use std::mem::{offset_of, size_of};
 
     unsafe extern "C" {
-        fn ghostty_engine_abi_version() -> u32;
-        fn ghostty_engine_layout(len: *mut usize) -> *const u32;
+        safe fn ghostty_engine_abi_version() -> u32;
+        unsafe fn ghostty_engine_layout(len: *mut usize) -> *const u32;
     }
 
     macro_rules! layout {
@@ -101,8 +131,10 @@ mod tests {
             Options { abi_version, width, height, scale, argv, argc, wakeup, userdata }
             Rect { x, y, width, height }
             Frame { pixels, pixels_len, width, height, revision, damage, damage_len }
-            State { bells, columns, rows, cell_width, cell_height, child_exited, close_requested }
-            Key { key, action, mods, consumed_mods, unshifted_codepoint, text, text_len, composing }
+            Snapshot { bells, columns, rows, cell_width, cell_height, child_exited, close_requested, paste_requested }
+            ImePoint { x, y, width, height }
+            Bytes { ptr, len }
+            Key { keycode, action, mods, consumed_mods, unshifted_codepoint, text, text_len, composing, text_only }
         };
         let mut len = 0;
         // SAFETY: the engine returns a pointer to `len` static values.
@@ -111,7 +143,6 @@ mod tests {
             std::slice::from_raw_parts(ptr, len)
         };
         assert_eq!(ours, theirs.iter().map(|&v| v as usize).collect::<Vec<_>>());
-        // SAFETY: no preconditions.
-        assert_eq!(unsafe { ghostty_engine_abi_version() }, ABI_VERSION);
+        assert_eq!(ghostty_engine_abi_version(), ABI_VERSION);
     }
 }

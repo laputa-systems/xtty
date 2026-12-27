@@ -2,17 +2,14 @@
 //! PTY, input encoder, fonts and software renderer. The host supplies the
 //! window, event loop and audio.
 
-use std::{
-    ffi::{CString, c_int, c_void},
-    fmt,
-    marker::PhantomData,
-    ptr::{self, NonNull},
-    slice,
-};
+use std::ffi::{CString, c_int, c_void};
+use std::marker::PhantomData;
+use std::ptr::NonNull;
+use std::{fmt, ptr, slice};
 
 mod sys;
 
-pub use sys::{Rect, State};
+pub use sys::{ImePoint, Rect, Snapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -20,6 +17,8 @@ pub enum Error {
     /// The engine owns process-wide state, so only one may exist at a time.
     AlreadyExists,
     Failed,
+    /// The text could run a command. Ask the user, then paste it as confirmed.
+    UnsafePaste,
 }
 
 impl fmt::Display for Error {
@@ -28,6 +27,7 @@ impl fmt::Display for Error {
             Error::InvalidArgument => "the engine rejected an argument",
             Error::AlreadyExists => "an engine already exists in this process",
             Error::Failed => "the engine failed; its log has the cause",
+            Error::UnsafePaste => "the pasted text could run a command",
         })
     }
 }
@@ -39,8 +39,20 @@ fn check(status: c_int) -> Result<(), Error> {
         0 => Ok(()),
         1 => Err(Error::InvalidArgument),
         2 => Err(Error::AlreadyExists),
+        4 => Err(Error::UnsafePaste),
         _ => Err(Error::Failed),
     }
+}
+
+/// # Safety
+/// A non-null `bytes.ptr` must point to `bytes.len` readable bytes.
+unsafe fn text(bytes: sys::Bytes) -> Option<String> {
+    if bytes.ptr.is_null() {
+        return None;
+    }
+    // SAFETY: the caller guarantees it.
+    let bytes = unsafe { slice::from_raw_parts(bytes.ptr, bytes.len) };
+    Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
 /// Surface size in physical pixels, and physical pixels per logical pixel.
@@ -58,22 +70,60 @@ pub enum Action {
     Repeat = 2,
 }
 
+/// Held modifiers. The right-hand bits say which side is held and only have
+/// meaning together with the modifier itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods(u16);
+
+impl Mods {
+    pub const NONE: Self = Self(0);
+    pub const SHIFT: Self = Self(1);
+    pub const CTRL: Self = Self(1 << 1);
+    pub const ALT: Self = Self(1 << 2);
+    pub const SUPER: Self = Self(1 << 3);
+    pub const CAPS_LOCK: Self = Self(1 << 4);
+    pub const RIGHT_SHIFT: Self = Self(1 << 6);
+    pub const RIGHT_CTRL: Self = Self(1 << 7);
+    pub const RIGHT_ALT: Self = Self(1 << 8);
+    pub const RIGHT_SUPER: Self = Self(1 << 9);
+
+    pub fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
+impl std::ops::BitOr for Mods {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Left = 1,
+    Right = 2,
+    Middle = 3,
+}
+
 /// A key event with the text the host's layout produced for it.
 #[derive(Clone, Copy, Debug)]
 pub struct Key<'a> {
-    /// Position in Ghostty's `input.Key`; 0 is unidentified.
-    pub physical: i32,
+    /// macOS virtual keycode or XKB keycode. None is text that no single key
+    /// produced, such as an input method commit.
+    pub code: Option<u32>,
     pub action: Action,
-    /// Bits of Ghostty's `input.Mods`.
-    pub mods: u16,
-    pub consumed_mods: u16,
+    pub mods: Mods,
+    /// The modifiers that went into producing `text`.
+    pub consumed_mods: Mods,
     pub unshifted: Option<char>,
     pub text: &'a str,
     pub composing: bool,
 }
 
 /// RGBA8, premultiplied, sRGB encoded, top row first, tightly packed.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
     pub pixels: &'a [u8],
     pub width: u32,
@@ -163,11 +213,11 @@ impl Engine {
         }
     }
 
-    pub fn state(&mut self) -> State {
-        let mut state = State::default();
+    pub fn snapshot(&mut self) -> Snapshot {
+        let mut snapshot = Snapshot::default();
         // SAFETY: as for tick.
-        unsafe { sys::ghostty_engine_state(self.raw.as_ptr(), &mut state) };
-        state
+        unsafe { sys::ghostty_engine_snapshot(self.raw.as_ptr(), &mut snapshot) };
+        snapshot
     }
 
     pub fn resize(&mut self, geometry: Geometry) -> Result<(), Error> {
@@ -184,10 +234,11 @@ impl Engine {
 
     pub fn key(&mut self, key: Key<'_>) -> Result<(), Error> {
         let event = sys::Key {
-            key: key.physical,
+            keycode: key.code.unwrap_or_default(),
+            text_only: key.code.is_none(),
             action: key.action as c_int,
-            mods: key.mods,
-            consumed_mods: key.consumed_mods,
+            mods: key.mods.0,
+            consumed_mods: key.consumed_mods.0,
             unshifted_codepoint: key.unshifted.map_or(0, u32::from),
             text: key.text.as_ptr(),
             text_len: key.text.len(),
@@ -197,10 +248,72 @@ impl Engine {
         check(unsafe { sys::ghostty_engine_key(self.raw.as_ptr(), &event) })
     }
 
+    /// The modifiers to use when translating a key press to text. Option is
+    /// removed on macOS when it acts as Alt.
+    pub fn translation_mods(&mut self, mods: Mods) -> Mods {
+        // SAFETY: as for tick.
+        Mods(unsafe { sys::ghostty_engine_translation_mods(self.raw.as_ptr(), mods.0) })
+    }
+
+    /// Shows uncommitted input method text at the cursor. Empty text clears it.
+    pub fn preedit(&mut self, text: &str) -> Result<(), Error> {
+        // SAFETY: as for tick; the engine copies the text.
+        check(unsafe { sys::ghostty_engine_preedit(self.raw.as_ptr(), text.as_ptr(), text.len()) })
+    }
+
+    pub fn ime_point(&mut self) -> ImePoint {
+        let mut point = ImePoint::default();
+        // SAFETY: as for tick.
+        unsafe { sys::ghostty_engine_ime_point(self.raw.as_ptr(), &mut point) };
+        point
+    }
+
+    /// Position in physical pixels from the top left corner. Negative means
+    /// the pointer left the surface.
+    pub fn mouse_move(&mut self, x: f32, y: f32, mods: Mods) -> Result<(), Error> {
+        // SAFETY: as for tick.
+        check(unsafe { sys::ghostty_engine_mouse_move(self.raw.as_ptr(), x, y, mods.0) })
+    }
+
+    pub fn mouse_button(&mut self, button: Button, pressed: bool, mods: Mods) -> Result<(), Error> {
+        // SAFETY: as for tick.
+        check(unsafe { sys::ghostty_engine_mouse_button(self.raw.as_ptr(), button as c_int, pressed, mods.0) })
+    }
+
+    /// Offsets are pixels when `precise` and wheel steps otherwise.
+    pub fn scroll(&mut self, x: f64, y: f64, precise: bool) -> Result<(), Error> {
+        // SAFETY: as for tick.
+        check(unsafe { sys::ghostty_engine_scroll(self.raw.as_ptr(), x, y, precise) })
+    }
+
+    /// Sends clipboard text to the program and answers `Snapshot::paste_requested`.
+    pub fn paste(&mut self, text: &str, confirmed: bool) -> Result<(), Error> {
+        // SAFETY: as for tick; the engine consumes the text before returning.
+        check(unsafe { sys::ghostty_engine_paste(self.raw.as_ptr(), text.as_ptr(), text.len(), confirmed) })
+    }
+
+    /// Text the terminal copied since the last call.
+    pub fn take_copied(&mut self) -> Option<String> {
+        // SAFETY: as for tick; the bytes are copied before the next call.
+        unsafe { text(sys::ghostty_engine_take_copied(self.raw.as_ptr())) }
+    }
+
+    /// The title the program set, once it has set one.
+    pub fn title(&mut self) -> Option<String> {
+        // SAFETY: as for take_copied.
+        unsafe { text(sys::ghostty_engine_title(self.raw.as_ptr())) }
+    }
+
     /// Parses bytes as if the child had written them.
     pub fn feed(&mut self, bytes: &[u8]) {
         // SAFETY: as for tick; the engine consumes the bytes before returning.
         unsafe { sys::ghostty_engine_feed(self.raw.as_ptr(), bytes.as_ptr(), bytes.len()) }
+    }
+}
+
+impl fmt::Debug for Engine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Engine").finish_non_exhaustive()
     }
 }
 

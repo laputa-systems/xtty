@@ -1,11 +1,10 @@
 //! Drives the real engine: PTY child, terminal, renderer and pixels.
 //! One test function, because a process holds at most one engine.
 
-use std::{
-    thread,
-    time::{Duration, Instant},
-};
-use xtty_engine::{Action, Engine, Error, Geometry, Key, State};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use xtty_engine::{Action, Engine, Error, Geometry, Key, Mods, Snapshot};
 
 const GEOMETRY: Geometry = Geometry { width: 800, height: 600, scale: 1.0 };
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -23,7 +22,7 @@ impl Host {
         Self { engine, pixels: Vec::new(), size: (0, 0) }
     }
 
-    fn pump_until(&mut self, what: &str, mut done: impl FnMut(&[u8], (u32, u32), State) -> bool) {
+    fn pump_until(&mut self, what: &str, mut done: impl FnMut(&[u8], (u32, u32), Snapshot) -> bool) {
         let start = Instant::now();
         loop {
             self.engine.tick().unwrap();
@@ -33,7 +32,7 @@ impl Host {
                 self.pixels.extend_from_slice(frame.pixels);
                 self.size = (frame.width, frame.height);
             }
-            if done(&self.pixels, self.size, self.engine.state()) {
+            if done(&self.pixels, self.size, self.engine.snapshot()) {
                 return;
             }
             assert!(start.elapsed() < DEADLINE, "timed out waiting for {what}");
@@ -48,6 +47,14 @@ fn count(pixels: &[u8], rgb: [u8; 3]) -> usize {
 
 #[test]
 fn surface_runs_a_child_and_renders_it() {
+    for (geometry, argv) in [
+        (Geometry { width: 0, ..GEOMETRY }, &["/bin/cat"][..]),
+        (Geometry { scale: f32::NAN, ..GEOMETRY }, &["/bin/cat"]),
+        (GEOMETRY, &[]),
+    ] {
+        assert!(matches!(Engine::new(geometry, argv, || {}), Err(Error::InvalidArgument)));
+    }
+
     // A true-colour background fills exactly the cells the child painted.
     let mut host = Host::new(&["/bin/sh", "-c", r"printf '\033[48;2;10;200;30m    \033[0m\a'; exec cat"]);
     host.pump_until("the painted cells", |pixels, size, state| {
@@ -58,6 +65,10 @@ fn surface_runs_a_child_and_renders_it() {
         Engine::new(GEOMETRY, &["/bin/cat"], || {}),
         Err(Error::AlreadyExists)
     ));
+
+    // Text with a newline could run a command, so it needs confirmation.
+    assert_eq!(host.engine.paste("one\ntwo", false), Err(Error::UnsafePaste));
+    assert_eq!(host.engine.paste("", false), Ok(()));
 
     // Bytes split inside an escape sequence parse the same as whole ones.
     for byte in b"\r\n\x1b[48;2;200;10;30m  \x1b[0m" {
@@ -71,10 +82,10 @@ fn surface_runs_a_child_and_renders_it() {
     let before = host.pixels.clone();
     host.engine
         .key(Key {
-            physical: 0,
+            code: None,
             action: Action::Press,
-            mods: 0,
-            consumed_mods: 0,
+            mods: Mods::NONE,
+            consumed_mods: Mods::NONE,
             unshifted: Some('w'),
             text: "w",
             composing: false,
