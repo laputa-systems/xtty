@@ -13,6 +13,9 @@ mod sys;
 
 pub use sys::{ImePoint, Rect, Snapshot};
 
+/// Describes the terminal to programs, as source for tic.
+pub const TERMINFO: &str = include_str!(env!("ENGINE_TERMINFO"));
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     InvalidArgument,

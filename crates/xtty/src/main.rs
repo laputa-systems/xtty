@@ -8,10 +8,13 @@ use xtty_engine::{Engine, Features, Geometry};
 
 const USAGE: &str = "usage: xtty [--] [COMMAND [ARG...]]
        xtty --version
+       xtty --terminfo
        xtty --headless OUT.ppm [COMMAND [ARG...]]
 
 Runs COMMAND, or your login shell, in a terminal window. With
---headless, waits for it to exit and writes its last frame to OUT.ppm instead.";
+--headless, waits for it to exit and writes its last frame to OUT.ppm instead.
+--terminfo prints the terminal description; install it with
+`xtty --terminfo | tic -x -`.";
 
 /// How long the engine gets to draw the last output after the command exits.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -35,6 +38,10 @@ fn main() -> ExitCode {
         }
         ["--version"] => {
             println!("xtty {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        ["--terminfo"] => {
+            print!("{}", xtty_engine::TERMINFO);
             return ExitCode::SUCCESS;
         }
         ["--headless", output, command @ ..] => {

@@ -13,12 +13,17 @@ mod keyboard;
 #[cfg(target_os = "linux")]
 pub mod wayland;
 
-/// The terminfo database installed with the program: in the application bundle
-/// on macOS, in `share` beside `bin` on Linux. None when run uninstalled.
+/// The terminfo database with an entry for this terminal: the one in the
+/// application bundle on macOS, the one beside the program or the system's on
+/// Linux. None when nothing installed one.
 pub fn terminfo() -> Option<PathBuf> {
-    let program = env::current_exe().ok()?.canonicalize().ok()?;
-    let resources = if cfg!(target_os = "macos") { "Resources" } else { "share" };
-    let database = program.parent()?.parent()?.join(resources).join("terminfo");
+    let installed = || {
+        let program = env::current_exe().ok()?.canonicalize().ok()?;
+        let resources = if cfg!(target_os = "macos") { "Resources" } else { "share" };
+        Some(program.parent()?.parent()?.join(resources).join("terminfo"))
+    };
+    let system = cfg!(target_os = "linux").then(|| PathBuf::from("/usr/share/terminfo"));
     // tic names the directory after the letter or, on macOS, its hex code.
-    ["x", "78"].iter().any(|letter| database.join(letter).join("xterm-ghostty").is_file()).then_some(database)
+    let complete = |database: &PathBuf| ["x", "78"].iter().any(|letter| database.join(letter).join("xterm-ghostty").is_file());
+    installed().into_iter().chain(system).find(complete)
 }

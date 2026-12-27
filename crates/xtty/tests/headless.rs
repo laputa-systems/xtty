@@ -24,8 +24,8 @@ fn capture(output: &Path, command: &[&str], shell: &Path) -> Vec<u8> {
     fs::read(output).unwrap()
 }
 
-/// The program has no terminfo database beside it here, so the child must see
-/// a terminal that every system knows.
+/// Nothing installed a terminfo database for the program here, so the child
+/// must see a terminal that every system knows.
 #[test]
 fn a_command_or_the_login_shell_draws_a_frame() {
     let directory = env::temp_dir().join(format!("xtty-headless-{}", process::id()));

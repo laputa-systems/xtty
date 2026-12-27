@@ -16,7 +16,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/xtty "$app/Contents/MacOS/xtty"
 cp crates/xtty/Info.plist "$app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "${version#xtty }" "$app/Contents/Info.plist"
-tic -x -o "$app/Contents/Resources/terminfo" ".work/engine/$(cat engine.lock)/share/ghostty.terminfo"
+target/release/xtty --terminfo | tic -x -o "$app/Contents/Resources/terminfo" -
 codesign --force --sign - "$app"
 
 # The child must see the terminal that the bundle describes.

@@ -22,6 +22,7 @@ fn main() {
         "{} is missing: run `make engine`",
         archive.display()
     );
+    println!("cargo:rustc-env=ENGINE_TERMINFO={}", dir.join("share/ghostty.terminfo").display());
     println!("cargo:rustc-link-search=native={}", dir.join("lib").display());
     println!("cargo:rustc-link-lib=static=ghostty-engine");
 
