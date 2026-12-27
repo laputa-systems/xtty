@@ -4,26 +4,33 @@
 set -eu
 [ $# -eq 1 ] || { echo "usage: bundle-macos.sh DIRECTORY" >&2; exit 2; }
 mkdir -p "$1"
-app=$(cd "$1" && pwd)/XTTY.app
+output=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
 
 sh scripts/engine.sh
 cargo build --locked --release --package xtty
 version=$(target/release/xtty --version)
 
-rm -rf "$app"
+# Only a bundle that passes its checks replaces the last one.
+staging=$(mktemp -d "$output/bundle.XXXXXX")
+trap 'rm -rf "$staging"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+app=$staging/XTTY.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/xtty "$app/Contents/MacOS/xtty"
 cp crates/xtty/Info.plist "$app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "${version#xtty }" "$app/Contents/Info.plist"
-target/release/xtty --terminfo | tic -x -o "$app/Contents/Resources/terminfo" -
+target/release/xtty --terminfo >"$staging/terminfo"
+tic -x -o "$app/Contents/Resources/terminfo" "$staging/terminfo"
 codesign --force --sign - "$app"
+codesign --verify --strict "$app"
 
 # The child must see the terminal that the bundle describes.
-check=$(mktemp -d "$PWD/.work/check.XXXXXX")
-trap 'rm -rf "$check"' EXIT
-"$app/Contents/MacOS/xtty" --headless "$check/frame.ppm" \
-	/bin/sh -c 'infocmp -x > "$1"' sh "$check/entry" 2>"$check/log" || { cat "$check/log" >&2; exit 1; }
-grep -q '^xterm-ghostty|' "$check/entry" || { echo "bundle-macos.sh: the child does not see xterm-ghostty" >&2; exit 1; }
-codesign --verify --strict "$app"
-echo "$app"
+"$app/Contents/MacOS/xtty" --headless "$staging/frame.ppm" \
+	/bin/sh -c 'infocmp -x > "$1"' sh "$staging/entry" 2>"$staging/log" || { cat "$staging/log" >&2; exit 1; }
+grep -q '^xterm-ghostty|' "$staging/entry" || { echo "bundle-macos.sh: the child does not see xterm-ghostty" >&2; exit 1; }
+
+rm -rf "$output/XTTY.app"
+mv "$app" "$output/XTTY.app"
+echo "$output/XTTY.app"
