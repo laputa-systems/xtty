@@ -30,7 +30,7 @@ done
 observe() {
 	name=$1
 	shift
-	timeout 300 "$@" /bin/sh -c 'exec /target/debug/qualify probe "$1" 2>"$1.error"' sh "$PWD/$name" >"$name.log" 2>&1 || :
+	timeout -k 10 300 "$@" /bin/sh -c 'exec /target/debug/qualify probe "$1" 2>"$1.error"' sh "$PWD/$name" >"$name.log" 2>&1 || :
 	[ -f "$name" ] || { cat "$name.log" "$name.error" >&2; echo "qualify: the probe did not finish in the $name" >&2; exit 1; }
 }
 observe oracle "$ORACLE" -e
