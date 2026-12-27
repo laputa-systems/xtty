@@ -1,0 +1,109 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.head_ref || github.run_id }}"
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  macos:
+    name: Lint and test (macOS)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain
+      - uses: laputa-systems/buildlib/setup@v0.17.0
+        with:
+          tools: kache zig
+          lock: .github/tools.lock.json
+      - id: repomod-kache
+        uses: laputa-systems/buildlib/kache-restore@v0.17.0
+        with:
+          target: native
+      - name: Restore and save the engine
+        uses: actions/cache@v6.1.0
+        with:
+          path: .work/engine
+          key: engine-macos-${{ hashFiles('engine.lock', 'scripts/engine.sh', '.github/tools.lock.json') }}
+      - name: Lint
+        run: make lint
+      - name: Test
+        run: make test
+      - uses: laputa-systems/buildlib/kache-save@v0.17.0
+        if: ${{ !cancelled() }}
+        with:
+          key: ${{ steps.repomod-kache.outputs.key }}
+          cache-hit: ${{ steps.repomod-kache.outputs.cache-hit }}
+
+  # Each architecture on its own hardware: emulation hides timing and weak memory ordering.
+  linux:
+    name: Test and qualify (Linux ${{ matrix.arch }} musl)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-26.04
+          - arch: aarch64
+            runner: ubuntu-26.04-arm
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: laputa-systems/buildlib/setup@v0.17.0
+        with:
+          tools: zig
+          lock: .github/tools.lock.json
+      - name: Restore and save the engine
+        uses: actions/cache@v6.1.0
+        with:
+          path: .work/engine
+          key: engine-linux-${{ matrix.arch }}-${{ hashFiles('engine.lock', 'scripts/engine.sh', '.github/tools.lock.json') }}
+      # The scripts find each program by its revision, so an older cache still holds the oracle.
+      - name: Restore and save the terminals to compare with
+        uses: actions/cache@v6.1.0
+        with:
+          path: .work/oracle/*/ghostty
+          key: oracle-${{ matrix.arch }}-${{ hashFiles('scripts/oracle*.sh', 'oracle.lock') }}-${{ hashFiles('engine.lock') }}
+          restore-keys: |
+            oracle-${{ matrix.arch }}-${{ hashFiles('scripts/oracle*.sh', 'oracle.lock') }}-
+      - name: Test
+        run: make test-linux
+      - name: Qualify
+        run: make qualify
+
+  # The check that reports for the whole workflow.
+  gate:
+    name: gate
+    needs: [macos, linux]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail unless every job passed
+        if: ${{ needs.macos.result != 'success' || needs.linux.result != 'success' }}
+        run: exit 1

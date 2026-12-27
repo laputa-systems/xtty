@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "tools": {
+    "kache": {
+      "assets": {
+        "aarch64-apple-darwin": {
+          "name": "kache-aarch64-apple-darwin.tar.xz",
+          "sha256": "5dd13f8ddf0e5499b457bde563e2f1e2bd792feed5abd32233a9f0305c2f2c07",
+          "size": 304792
+        },
+        "aarch64-unknown-linux-musl": {
+          "name": "kache-aarch64-unknown-linux-musl-static.tar.xz",
+          "sha256": "83f976972a90340c359581a97b6596a4ee850a532df68080255e9e0d8eb43853",
+          "size": 367060
+        },
+        "x86_64-unknown-linux-musl": {
+          "name": "kache-x86_64-unknown-linux-musl-static.tar.xz",
+          "sha256": "f60e79db3fc9873acffae27bae3248f9e6da80ee4bcf94da79f3668da4d1828f",
+          "size": 413448
+        }
+      },
+      "product": "kache",
+      "repository": "joshuarli/kache",
+      "tag": "release-d7e00e2c13a2da2c6fefe840e493fe32b8521071",
+      "version": ""
+    },
+    "zig": {
+      "assets": {
+        "aarch64-apple-darwin": {
+          "name": "zig-0.17.1-aarch64-apple-darwin.tar.xz",
+          "sha256": "2637ff3b770d58a13551b6ce565e450e39b741a6a212b0185ea7c672dd7b6938",
+          "size": 51197064
+        },
+        "aarch64-unknown-linux-musl": {
+          "name": "zig-0.17.1-aarch64-unknown-linux-musl.tar.xz",
+          "sha256": "13053b47187400ea52a0300472000a393602e44b2b8aad257d9ff124bb6a4ee4",
+          "size": 48086468
+        },
+        "x86_64-unknown-linux-musl": {
+          "name": "zig-0.17.1-x86_64-unknown-linux-musl.tar.xz",
+          "sha256": "c0bf503fc51bcc59dd7f058062be3ab2a5081fee60f09dc12048eb465b06b9f0",
+          "size": 51570820
+        }
+      },
+      "product": "zig",
+      "repository": "laputa-systems/zig-build",
+      "tag": "release-0e00b494470e81ec3bb130b45e69a24fedb941e1",
+      "version": "0.17.1"
+    }
+  }
+}

@@ -25,4 +25,4 @@ exec docker run --rm --platform "$platform" \
 	-e "XTTY_ENGINE_DIR=/xtty/.work/engine/$(cat engine.lock)-$target" \
 	-e "ORACLE=/xtty/.work/oracle/$(cat oracle.lock)-$arch/ghostty" \
 	-e "GHOSTTY=/xtty/.work/oracle/$(cat engine.lock)-$arch/ghostty" \
-	rust:1-alpine sh scripts/qualify-container.sh
+	rust:1-alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 sh scripts/qualify-container.sh

@@ -1,4 +1,4 @@
-.PHONY: engine build test test-linux qualify bundle
+.PHONY: engine build lint test test-linux qualify bundle
 
 engine:
 	sh scripts/engine.sh
@@ -6,14 +6,17 @@ engine:
 build: engine
 	cargo build --workspace
 
+lint: engine
+	CARGO_BUILD_WARNINGS=deny cargo check --locked --workspace --all-targets
+
 test: engine
-	cargo test --workspace
+	cargo test --locked --workspace
 
 test-linux:
-	sh scripts/test-linux.sh
+	sh scripts/test-linux.sh $(ARCH)
 
 qualify:
-	sh scripts/qualify.sh
+	sh scripts/qualify.sh $(ARCH)
 
 bundle:
 	sh scripts/bundle-macos.sh target
