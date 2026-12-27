@@ -10,7 +10,8 @@ case $arch in
 	aarch64 | x86_64) ;;
 	*) echo "oracle.sh: unknown architecture $arch" >&2; exit 2 ;;
 esac
-revision=${2:-$(cat oracle.lock)}
+oracle=$(cat oracle.lock)
+revision=${2:-$oracle}
 program=$PWD/.work/oracle/$revision-$arch/ghostty
 source=$PWD/.work/oracle/source
 [ ! -x "$program" ] || exit 0
@@ -21,7 +22,7 @@ git -C "$source" fetch -q --depth 1 "${GHOSTTY_REPO:-https://github.com/joshuarl
 git -C "$source" checkout -q --detach "$revision"
 host=$(docker info --format "{{.Architecture}}")
 profile=candidate
-if [ "$revision" = "$(cat oracle.lock)" ]; then
+if [ "$revision" = "$oracle" ]; then
 	profile=oracle
 fi
 docker run --rm --platform "linux/$host" \
