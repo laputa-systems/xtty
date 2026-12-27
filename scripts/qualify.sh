@@ -15,8 +15,12 @@ target=$arch-linux-musl
 ENGINE_TARGET=$target sh scripts/engine.sh
 sh scripts/oracle.sh "$arch"
 sh scripts/oracle.sh "$arch" "$(cat engine.lock)"
+# Holds the frames when the terminals differ.
+output=$PWD/.work/qualify-$arch
+rm -rf "$output"
+mkdir -p "$output"
 exec docker run --rm --platform "$platform" \
-	-v "$PWD:/xtty:ro" -w /xtty \
+	-v "$PWD:/xtty:ro" -v "$output:/output" -w /xtty \
 	-v "xtty-$arch-rustup:/usr/local/rustup" \
 	-v xtty-cargo:/usr/local/cargo/registry \
 	-v xtty-cargo-git:/usr/local/cargo/git \

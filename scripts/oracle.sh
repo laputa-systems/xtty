@@ -14,7 +14,9 @@ oracle=$(cat oracle.lock)
 revision=${2:-$oracle}
 program=$PWD/.work/oracle/$revision-$arch/ghostty
 source=$PWD/.work/oracle/source
-[ ! -x "$program" ] || exit 0
+if [ -x "$program" ] && [ -d "$(dirname "$program")/assets" ]; then
+	exit 0
+fi
 
 mkdir -p .work/oracle "$(dirname "$program")"
 [ -d "$source" ] || git init -q "$source"

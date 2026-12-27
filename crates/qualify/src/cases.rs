@@ -1,6 +1,7 @@
 //! What a terminal must answer, written from the specifications and never from
 //! the output of a terminal under test.
 
+#[derive(PartialEq, Eq)]
 pub struct Size {
     pub rows: u16,
     pub columns: u16,

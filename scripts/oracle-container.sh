@@ -70,5 +70,7 @@ until zig build "$@" --fetch; do
 	sleep 5
 done
 zig build "$@" --prefix /tmp/install
+mkdir -p /output/assets
+cp src/font/res/GlassTTY-Soft.ttf "dist/themes/Black Phosphor" /output/assets/
 cp /tmp/install/bin/ghostty /output/ghostty.partial
 mv /output/ghostty.partial /output/ghostty

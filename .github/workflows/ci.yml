@@ -89,7 +89,9 @@ jobs:
       - name: Restore and save the terminals to compare with
         uses: actions/cache@v6.1.0
         with:
-          path: .work/oracle/*/ghostty
+          path: |
+            .work/oracle/*/ghostty
+            .work/oracle/*/assets
           key: oracle-${{ matrix.arch }}-${{ hashFiles('scripts/oracle*.sh', 'oracle.lock') }}-${{ hashFiles('engine.lock') }}
           restore-keys: |
             oracle-${{ matrix.arch }}-${{ hashFiles('scripts/oracle*.sh', 'oracle.lock') }}-
@@ -97,6 +99,14 @@ jobs:
         run: make test-linux
       - name: Qualify
         run: make qualify
+      - name: Keep the frames of terminals that differ
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: frames-${{ matrix.arch }}
+          path: .work/qualify-${{ matrix.arch }}
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The check that reports for the whole workflow.
   gate:

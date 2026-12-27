@@ -4,6 +4,7 @@
 use std::error::Error;
 use std::io::{self, Write};
 use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
@@ -11,8 +12,12 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::stdio::{stdin, stdout};
 use rustix::termios::{OptionalActions, tcgetattr, tcgetwinsize, tcsetattr};
 
+use crate::capture::{Frames, run as output};
 use crate::cases::{Layout, Size, Stroke, cases};
+use crate::judge::SCALED;
 use crate::keyboard::Keyboard;
+use crate::scenes::scenes;
+use crate::tmux::{CONTROL_B, F12, Session};
 
 /// Emulated containers on a busy host stall for seconds.
 const DEADLINE: Duration = Duration::from_secs(30);
@@ -23,8 +28,8 @@ const SILENCE: Duration = Duration::from_millis(400);
 const STATUS: &[u8] = b"\x1b[5n";
 const READY: &[u8] = b"\x1b[0n";
 /// Leaves the alternate screen, then resets everything (RIS). The engine keeps
-/// LNM for the Return key over a RIS.
-const RESET: &[u8] = b"\x1b[?1049l\x1b[20l\x1bc";
+/// the colors, and LNM for the Return key, over a RIS.
+const RESET: &[u8] = b"\x1b[?1049l\x1b[20l\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1bc";
 
 fn send(bytes: &[u8]) -> io::Result<()> {
     let mut output = io::stdout().lock();
@@ -103,7 +108,42 @@ fn settled_size() -> io::Result<Size> {
     Ok(Size { rows: size.ws_row, columns: size.ws_col })
 }
 
-pub fn run(output: &Path) -> Result<(), Box<dyn Error>> {
+/// Changes the scale of the screen and waits until the window follows.
+fn set_scale(scale: &str, size: &Size) -> Result<Size, Box<dyn Error>> {
+    output(Command::new("swaymsg").args(["output", "HEADLESS-1", "scale", scale]))?;
+    let start = Instant::now();
+    loop {
+        let now = settled_size()?;
+        if now != *size {
+            return Ok(now);
+        }
+        if start.elapsed() > DEADLINE {
+            return Err("the window ignores the scale of the screen".into());
+        }
+    }
+}
+
+/// Draws every scene. The marker goes into the last cell of the screen.
+fn draw(size: &Size, suffix: &str, frames: &mut Frames) -> Result<(), Box<dyn Error>> {
+    for scene in scenes(size) {
+        let marker = frames.marker();
+        let [red, green, blue] = marker.color();
+        let last = format!("\x1b[{};{}H\x1b[48;2;{red};{green};{blue}m ", size.rows, size.columns);
+        // Blinking would make frames depend on the time.
+        ask(&[RESET, b"\x1b[2 q", scene.send.as_bytes(), b"\x1b7", last.as_bytes(), b"\x1b8"].concat())
+            .map_err(|error| format!("{}: {error}", scene.name))?;
+        frames.capture(&format!("{}{suffix}", scene.name), marker, DEADLINE)?;
+    }
+    Ok(())
+}
+
+/// Works in tmux with Ctrl+b as the prefix, or without Ctrl keys.
+pub enum Prefix {
+    ControlB,
+    FunctionKey,
+}
+
+pub fn run(output: &Path, prefix: Prefix) -> Result<(), Box<dyn Error>> {
     let mut mode = tcgetattr(stdin())?;
     mode.make_raw();
     tcsetattr(stdin(), OptionalActions::Now, &mode)?;
@@ -119,6 +159,19 @@ pub fn run(output: &Path) -> Result<(), Box<dyn Error>> {
         }
         report += &format!("{}\t{}\n", case.name, reply.escape_ascii());
     }
+    let mut frames = Frames::new(output.with_extension("frames"))?;
+    draw(&size, "", &mut frames)?;
+    let scaled = set_scale("1.5", &size)?;
+    draw(&scaled, SCALED, &mut frames)?;
+    set_scale("1", &scaled)?;
+    ask(RESET)?;
+    let directory = output.parent().ok_or("the report needs a directory")?;
+    let prefix = match prefix {
+        Prefix::ControlB => CONTROL_B,
+        Prefix::FunctionKey => F12,
+    };
+    Session { directory, keyboard: &mut keyboard, frames: &mut frames, deadline: DEADLINE, prefix }.run()?;
+
     // A reader must not see half a report.
     let partial = output.with_extension("partial");
     fs::write(&partial, report)?;
