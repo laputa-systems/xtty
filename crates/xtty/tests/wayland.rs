@@ -110,6 +110,7 @@ struct State {
     xdg_surface: Option<xdg_surface::XdgSurface>,
     toplevel: Option<xdg_toplevel::XdgToplevel>,
     title: String,
+    full_screen: bool,
     committed: bool,
     attached: Option<wl_buffer::WlBuffer>,
     callbacks: Vec<wl_callback::WlCallback>,
@@ -273,6 +274,7 @@ fn input_reaches_the_child() {
     let compositor = thread::spawn(move || {
         let mut compositor = Compositor::new(server, true, true);
         compositor.wait("a window", |state| state.committed && state.fractional.is_some());
+        assert!(compositor.state.full_screen);
         compositor.state.fractional.as_ref().unwrap().preferred_scale(180);
         compositor.configure(800, 600);
         compositor.wait("the painted cells", |state| {
@@ -518,8 +520,10 @@ on!(xdg_surface::XdgSurface, (), |state, _surface, _data, init, request| {
 });
 
 on!(xdg_toplevel::XdgToplevel, (), |state, _toplevel, _data, _init, request| {
-    if let xdg_toplevel::Request::SetTitle { title } = request {
-        state.title = title;
+    match request {
+        xdg_toplevel::Request::SetTitle { title } => state.title = title,
+        xdg_toplevel::Request::SetFullscreen { .. } => state.full_screen = true,
+        _ => {}
     }
 });
 

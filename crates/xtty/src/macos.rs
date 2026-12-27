@@ -808,6 +808,7 @@ pub fn run(mtm: MainThreadMarker, command: &[&str]) -> Result<(), Error> {
     window.makeKeyAndOrderFront(None);
     #[expect(deprecated, reason = "activate() only asks the active app to yield, so a shell launch stays behind it")]
     app.activateIgnoringOtherApps(true);
+    window.toggleFullScreen(None);
     app.run();
     if let Some(monitor) = monitor {
         // SAFETY: this is the monitor added above, removed once.

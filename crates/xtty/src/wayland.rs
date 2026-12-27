@@ -281,6 +281,7 @@ impl Window {
         let toplevel = shell.get_xdg_surface(&surface, handle, ()).get_toplevel(handle, ());
         toplevel.set_app_id(APP_ID.into());
         toplevel.set_title(APP_ID.into());
+        toplevel.set_fullscreen(None);
         let viewport = viewporter.map(|viewporter| viewporter.get_viewport(&surface, handle, ()));
         // A fractional buffer needs a viewport to map it onto the surface.
         let fractional = fractional.filter(|_| viewport.is_some());
