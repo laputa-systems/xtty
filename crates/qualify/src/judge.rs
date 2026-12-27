@@ -108,17 +108,8 @@ pub fn judge(oracle: &Report, reference: &Report, candidates: &[(&str, Report)])
 /// Ends the name of a scene's frame on a scaled screen.
 pub const SCALED: &str = "-at-scale-1.5";
 
-const STYLES: &str = "the engine draws bold and italic as regular unless the system has the font";
-/// Scenes that XTTY draws in another way than the oracle, and why.
-const XTTY: Known = &[
-    ("ascii", STYLES),
-    ("combining", STYLES),
-    ("cyrillic", STYLES),
-    ("decorations", STYLES),
-    ("latin", STYLES),
-    ("letter-pairs", STYLES),
-    ("outside-the-font", "the engine takes no fallback fonts from the system"),
-];
+/// Scenes that the candidates draw in another way than the oracle, and why.
+const SCENES: Known = &[("outside-the-font", "the engine takes no fallback fonts from the system")];
 
 fn names(directory: &Path) -> io::Result<BTreeSet<OsString>> {
     fs::read_dir(directory)?.map(|entry| Ok(entry?.file_name())).collect()
@@ -127,7 +118,6 @@ fn names(directory: &Path) -> io::Result<BTreeSet<OsString>> {
 /// One line for each frame that is not the oracle's, except where a reason is
 /// given. There it must differ.
 pub fn compare_frames(oracle: &Path, terminal: &str, candidate: &Path) -> io::Result<Vec<String>> {
-    let known = if terminal == "xtty" { XTTY } else { &[] };
     let theirs = names(oracle)?;
     let ours = names(candidate)?;
     let mut problems = Vec::new();
@@ -146,7 +136,7 @@ pub fn compare_frames(oracle: &Path, terminal: &str, candidate: &Path) -> io::Re
             _ => Some("one is missing".to_owned()),
         };
         let scene = frame.strip_suffix(SCALED).unwrap_or(frame);
-        let is_known = known.iter().any(|(known, _)| *known == scene);
+        let is_known = SCENES.iter().any(|(known, _)| *known == scene);
         match difference {
             Some(difference) if !is_known => problems.push(format!("frame {frame}: {terminal}: {difference}")),
             None if is_known => problems.push(format!("frame {frame}: {terminal}: a known difference is gone")),
@@ -204,15 +194,15 @@ mod tests {
         assert_eq!(problems(), 0);
         fs::write(candidate.join("one.ppm"), frame(&[1, 2, 4])).unwrap();
         assert_eq!(problems(), 1, "changed");
-        let known = |terminal| compare_frames(&oracle, terminal, &candidate).unwrap().len();
+        let known = format!("{}{SCALED}.ppm", SCENES[0].0);
         for directory in [&oracle, &candidate] {
-            fs::rename(directory.join("one.ppm"), directory.join(format!("latin{SCALED}.ppm"))).unwrap();
+            fs::rename(directory.join("one.ppm"), directory.join(&known)).unwrap();
         }
-        assert_eq!([known("tested"), known("xtty")], [1, 0], "a known difference");
-        fs::copy(oracle.join(format!("latin{SCALED}.ppm")), candidate.join(format!("latin{SCALED}.ppm"))).unwrap();
-        assert_eq!([known("tested"), known("xtty")], [0, 1], "a known difference that is gone");
+        assert_eq!(problems(), 0, "a known difference");
+        fs::copy(oracle.join(&known), candidate.join(&known)).unwrap();
+        assert_eq!(problems(), 1, "a known difference that is gone");
         for directory in [&oracle, &candidate] {
-            fs::remove_file(directory.join(format!("latin{SCALED}.ppm"))).unwrap();
+            fs::remove_file(directory.join(&known)).unwrap();
         }
         fs::write(oracle.join("one.ppm"), "").unwrap();
         fs::write(candidate.join("one.ppm"), "").unwrap();
