@@ -169,7 +169,10 @@ impl Compositor {
         self.display.flush_clients().unwrap();
         let descriptor = self.display.backend().poll_fd().try_clone_to_owned().unwrap();
         let limit = Timespec { tv_sec: 0, tv_nsec: 20_000_000 };
-        poll(&mut [PollFd::new(&descriptor, PollFlags::IN)], Some(&limit)).unwrap();
+        match poll(&mut [PollFd::new(&descriptor, PollFlags::IN)], Some(&limit)) {
+            Ok(_) | Err(rustix::io::Errno::INTR) => {}
+            Err(error) => panic!("poll: {error}"),
+        }
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
     }
@@ -271,7 +274,7 @@ fn input_reaches_the_child() {
         move || fs::read(&output).unwrap_or_default()
     };
     let (client, server) = UnixStream::pair().unwrap();
-    let compositor = thread::spawn(move || {
+    let compositor = move || {
         let mut compositor = Compositor::new(server, true, true);
         compositor.wait("a window", |state| state.committed && state.fractional.is_some());
         assert!(compositor.state.full_screen);
@@ -365,7 +368,7 @@ fn input_reaches_the_child() {
 
         compositor.state.toplevel.as_ref().unwrap().close();
         compositor.wait_for_exit();
-    });
+    };
 
     // The title says the child is ready to read raw bytes.
     let script = r#"stty raw -echo; printf '\033[2J\033[Hcopy me\r\n\033[48;2;10;200;30m    \033[0m\033]2;ready\a'; exec cat > "$0""#;
@@ -377,7 +380,7 @@ fn input_reaches_the_child() {
 /// pixel format every compositor supports. It closes with its child.
 fn a_plain_compositor_is_enough() {
     let (client, server) = UnixStream::pair().unwrap();
-    let compositor = thread::spawn(move || {
+    let compositor = move || {
         let mut compositor = Compositor::new(server, false, false);
         compositor.wait("a window", |state| state.committed);
         compositor.state.surface.as_ref().unwrap().preferred_buffer_scale(2);
@@ -387,20 +390,23 @@ fn a_plain_compositor_is_enough() {
         compositor.modifiers(0);
         compositor.tap(KEY_A);
         compositor.wait_for_exit();
-    });
+    };
     let script = r"stty raw -echo; printf '\033[48;2;10;200;30m    \033[0m'; dd bs=1 count=1 >/dev/null 2>&1";
     run(client, &["/bin/sh", "-c", script], compositor);
 }
 
-fn run(stream: UnixStream, command: &[&str], compositor: thread::JoinHandle<()>) {
-    let connection = wayland_client::Connection::from_socket(stream).unwrap();
-    let result = xtty::wayland::run(&connection, command, Features::NONE);
-    drop(connection);
-    if let Err(error) = &result {
-        eprintln!("the window failed: {error}");
-    }
-    compositor.join().unwrap();
-    result.unwrap();
+fn run(stream: UnixStream, command: &[&str], compositor: impl FnOnce() + Send) {
+    thread::scope(|scope| {
+        let compositor = scope.spawn(compositor);
+        let connection = wayland_client::Connection::from_socket(stream).unwrap();
+        let result = xtty::wayland::run(&connection, command, Features::NONE);
+        drop(connection);
+        if let Err(error) = &result {
+            eprintln!("the window failed: {error}");
+        }
+        compositor.join().unwrap();
+        result.unwrap();
+    });
 }
 
 macro_rules! global {
