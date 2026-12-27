@@ -1,4 +1,4 @@
-.PHONY: engine build test test-linux bundle
+.PHONY: engine build test test-linux qualify bundle
 
 engine:
 	sh scripts/engine.sh
@@ -11,6 +11,9 @@ test: engine
 
 test-linux:
 	sh scripts/test-linux.sh
+
+qualify:
+	sh scripts/qualify.sh
 
 bundle:
 	sh scripts/bundle-macos.sh target
