@@ -22,7 +22,7 @@ mkdir -p .work
 git -C "$source" fetch -q --depth 1 "${GHOSTTY_REPO:-https://github.com/joshuarli/ghostty}" "$revision"
 git -C "$source" checkout -q --detach "$revision"
 cd "$source"
-zig build -Dapp-runtime=host -Drenderer=software -Dsentry=false \
+zig build -Dapp-runtime=host -Dsentry=false \
 	${ENGINE_TARGET:+"-Dtarget=$ENGINE_TARGET" -Dcpu=baseline} \
 	-Doptimize="${ENGINE_OPTIMIZE:-ReleaseSafe}" --prefix "$staging"
 rm -rf "$prefix"

@@ -27,7 +27,7 @@ fn main() {
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-lib=c++");
-        for framework in ["AudioToolbox", "Carbon", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreText", "CoreVideo", "Foundation", "IOSurface", "QuartzCore"] {
+        for framework in ["AudioToolbox", "Carbon", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreText", "CoreVideo", "Foundation", "IOSurface", "Metal", "QuartzCore"] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }

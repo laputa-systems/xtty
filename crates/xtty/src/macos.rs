@@ -18,16 +18,13 @@ use objc2_app_kit::{
     NSSound, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowOcclusionState,
     NSWindowStyleMask,
 };
-use objc2_core_foundation::CFData;
-use objc2_core_graphics::{
-    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGEvent, CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB,
-};
+use objc2_core_graphics::CGEvent;
 use objc2_foundation::{
-    NSArray, NSAttributedString, NSAttributedStringKey, NSInteger, NSNotFound, NSNotification, NSObjectProtocol, NSPoint, NSRange,
+    NSArray, NSAttributedString, NSAttributedStringKey, NSInteger, NSNotFound, NSNotification, NSNumber, NSObjectProtocol, NSPoint, NSRange,
     NSRangePointer, NSRect, NSSize, NSString, NSUInteger, ns_string,
 };
-use objc2_quartz_core::{CALayer, CATransaction, kCAGravityTopLeft};
-use xtty_engine::{Action, Button, Engine, Error, Features, Frame, Geometry, Key, KeySound, Mods, Pointer};
+use objc2_quartz_core::{CALayer, CATransaction};
+use xtty_engine::{Action, Button, Engine, Error, Features, Geometry, Key, KeySound, Mods, Pointer};
 
 /// Accessibility clients ask for the same text many times in a row.
 const TEXT_LIFETIME: Duration = Duration::from_millis(500);
@@ -83,6 +80,11 @@ define_class!(
                 .window()
                 .is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible));
             self.with(|engine| engine.visible(visible));
+        }
+
+        #[unsafe(method(windowDidChangeScreen:))]
+        fn window_did_change_screen(&self, _: &NSNotification) {
+            self.follow_display();
         }
 
         #[unsafe(method(windowWillClose:))]
@@ -440,9 +442,21 @@ impl TerminalView {
     fn geometry_changed(&self) {
         let geometry = self.geometry();
         if let Some(layer) = self.layer() {
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
             layer.setContentsScale(geometry.scale.into());
+            CATransaction::commit();
         }
         self.with(|engine| engine.resize(geometry));
+    }
+
+    fn follow_display(&self) {
+        let screen = self.window().and_then(|window| window.screen());
+        let number = screen.and_then(|screen| screen.deviceDescription().objectForKey(ns_string!("NSScreenNumber")));
+        let number = number.and_then(|number| number.downcast::<NSNumber>().ok());
+        if let (Some(number), Some(engine)) = (number, self.ivars().engine.borrow_mut().as_mut()) {
+            engine.display(number.as_u32());
+        }
     }
 
     fn geometry(&self) -> Geometry {
@@ -456,9 +470,6 @@ impl TerminalView {
         let (snapshot, title, copied) = {
             let mut engine = self.ivars().engine.borrow_mut();
             let Some(engine) = engine.as_mut() else { return };
-            if let Some(frame) = engine.take_frame() {
-                self.present(&frame);
-            }
             (engine.snapshot(), engine.title(), engine.take_copied())
         };
         if snapshot.close_requested || snapshot.child_exited {
@@ -491,37 +502,6 @@ impl TerminalView {
         if snapshot.paste_requested {
             self.paste();
         }
-    }
-
-    fn present(&self, frame: &Frame<'_>) {
-        let Some(layer) = self.layer() else { return };
-        let data = CFData::from_bytes(frame.pixels);
-        let provider = CGDataProvider::with_cf_data(Some(&data));
-        // SAFETY: CoreGraphics initialises the constant before main.
-        let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
-        // SAFETY: the provider holds height rows of width RGBA8 pixels and a
-        // null decode array means none.
-        let image = unsafe {
-            CGImage::new(
-                frame.width as usize,
-                frame.height as usize,
-                8,
-                32,
-                frame.width as usize * 4,
-                space.as_deref(),
-                CGBitmapInfo(CGImageAlphaInfo::PremultipliedLast.0),
-                provider.as_deref(),
-                ptr::null(),
-                false,
-                CGColorRenderingIntent::RenderingIntentDefault,
-            )
-        };
-        let Some(image) = image else { return };
-        CATransaction::begin();
-        CATransaction::setDisableActions(true);
-        // SAFETY: a layer's contents may be a CGImage.
-        unsafe { layer.setContents(Some(image.as_ref())) };
-        CATransaction::commit();
     }
 
     fn paste(&self) {
@@ -723,7 +703,7 @@ pub fn open(
     window.setTitle(ns_string!("XTTY"));
 
     let pending = Arc::new(AtomicBool::new(false));
-    let engine = Engine::new(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, features, move || {
+    let mut engine = Engine::with_layer(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, features, move || {
         if pending.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -735,6 +715,10 @@ pub fn open(
             }
         });
     })?;
+
+    let layer = engine.layer().ok_or(Error::Failed)?;
+    // SAFETY: the engine returns a live CALayer, which this retains.
+    let layer: Retained<CALayer> = unsafe { Retained::retain(layer.as_ptr().cast()) }.ok_or(Error::Failed)?;
 
     let view = TerminalView::alloc(mtm).set_ivars(Ivars {
         engine: RefCell::new(Some(engine)),
@@ -754,11 +738,7 @@ pub fn open(
     let view: Retained<TerminalView> = unsafe { msg_send![super(view), initWithFrame: frame] };
 
     // Setting the layer before wantsLayer makes the view host it, so AppKit
-    // never draws over the frames.
-    let layer = CALayer::new();
-    // SAFETY: QuartzCore initialises the constant before main.
-    layer.setContentsGravity(unsafe { kCAGravityTopLeft });
-    layer.setContentsScale(window.backingScaleFactor());
+    // sizes it but never draws over it.
     view.setLayer(Some(&layer));
     view.setWantsLayer(true);
 
@@ -782,6 +762,7 @@ pub fn open(
     window.setDelegate(Some(ProtocolObject::from_ref(&*view)));
     window.setContentView(Some(&view));
     window.makeFirstResponder(Some(&view));
+    view.follow_display();
     Ok((window, view))
 }
 

@@ -113,8 +113,8 @@ fn surface_runs_a_child_and_renders_it() {
     });
     drop(host);
 
-    // With the CRT effect a highlight pulses without input, redrawing only
-    // itself, until the window loses focus.
+    // With the CRT effect a highlight pulses without input until the window
+    // loses focus. The software renderer redraws only the highlight.
     let mut host = Host::new(
         &["/bin/sh", "-c", r"printf '\033[2J\033[H\033[48;2;10;200;30m    \033[0m\a'; exec cat"],
         Features { crt_effect: true, ..Features::NONE },
@@ -126,12 +126,13 @@ fn surface_runs_a_child_and_renders_it() {
     let mut pulses = 0;
     while pulses < 5 {
         host.engine.tick().unwrap();
-        if let Some(Frame { damage: Some(damage), .. }) = host.engine.take_frame() {
-            pulses += usize::from(damage.iter().all(|rect| {
+        // Metal redraws whole frames and reports no damage.
+        if let Some(Frame { damage, .. }) = host.engine.take_frame() {
+            pulses += usize::from(damage.is_none_or(|damage| damage.iter().all(|rect| {
                 rect.width > 0
                     && rect.x + rect.width < 8 * cell.cell_width
                     && rect.y + rect.height < 3 * cell.cell_height
-            }));
+            })));
         }
         assert!(start.elapsed() < DEADLINE, "timed out after {pulses} pulses");
         thread::park_timeout(Duration::from_millis(20));

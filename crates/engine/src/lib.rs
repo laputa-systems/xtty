@@ -1,6 +1,6 @@
 //! Safe ownership over the Ghostty engine: a full terminal surface with its
-//! PTY, input encoder, fonts and software renderer. The host supplies the
-//! window, event loop and audio.
+//! PTY, input encoder, fonts and renderer: Metal on macOS, software on Linux.
+//! The host supplies the window and the event loop.
 
 use std::ffi::{CString, c_int, c_void};
 use std::marker::PhantomData;
@@ -215,12 +215,34 @@ unsafe extern "C" fn wake(userdata: *mut c_void) {
 }
 
 impl Engine {
-    /// Starts `argv` on a new PTY. `wakeup` runs on engine threads when
-    /// `tick` has work; it should only signal the host's event loop.
+    /// Starts `argv` on a new PTY, and draws frames for `take_frame`. `wakeup`
+    /// runs on engine threads when `tick` has work; it should only signal the
+    /// host's event loop.
     pub fn new(
         geometry: Geometry,
         argv: &[&str],
         features: Features,
+        wakeup: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        Self::start(geometry, argv, features, false, wakeup)
+    }
+
+    /// As `new`, but draws into `layer` instead.
+    #[cfg(target_os = "macos")]
+    pub fn with_layer(
+        geometry: Geometry,
+        argv: &[&str],
+        features: Features,
+        wakeup: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, Error> {
+        Self::start(geometry, argv, features, true, wakeup)
+    }
+
+    fn start(
+        geometry: Geometry,
+        argv: &[&str],
+        features: Features,
+        native_layer: bool,
         wakeup: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let args = argv
@@ -239,6 +261,7 @@ impl Engine {
             argc: pointers.len(),
             sound: features.sound,
             crt_effect: features.crt_effect,
+            native_layer,
             wakeup: Some(wake),
             userdata: ptr::from_ref(&*wakeup).cast_mut().cast(),
         };
@@ -256,6 +279,22 @@ impl Engine {
     pub fn tick(&mut self) -> Result<(), Error> {
         // SAFETY: raw is live and Engine is not Send, so this is its thread.
         check(unsafe { sys::ghostty_engine_tick(self.raw.as_ptr()) })
+    }
+
+    /// The CALayer the engine draws into, for the host to put into a view and
+    /// keep at the view's size and scale. None unless made by `with_layer`.
+    /// The engine holds a reference until it is dropped.
+    #[cfg(target_os = "macos")]
+    pub fn layer(&mut self) -> Option<NonNull<c_void>> {
+        // SAFETY: as for tick.
+        NonNull::new(unsafe { sys::ghostty_engine_layer(self.raw.as_ptr()) })
+    }
+
+    /// Follows the refresh rate of the display with this CGDirectDisplayID.
+    #[cfg(target_os = "macos")]
+    pub fn display(&mut self, id: u32) {
+        // SAFETY: as for tick.
+        unsafe { sys::ghostty_engine_display(self.raw.as_ptr(), id) }
     }
 
     /// The newest completed frame, or None if none completed since the last call.

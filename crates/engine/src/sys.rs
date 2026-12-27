@@ -4,7 +4,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 #[repr(C)]
 pub struct Engine {
@@ -21,6 +21,7 @@ pub struct Options {
     pub argc: usize,
     pub sound: bool,
     pub crt_effect: bool,
+    pub native_layer: bool,
     pub wakeup: Option<unsafe extern "C" fn(*mut c_void)>,
     pub userdata: *mut c_void,
 }
@@ -95,6 +96,10 @@ unsafe extern "C" {
     pub unsafe fn ghostty_engine_new(options: *const Options, out: *mut *mut Engine) -> c_int;
     pub unsafe fn ghostty_engine_free(engine: *mut Engine);
     pub unsafe fn ghostty_engine_tick(engine: *mut Engine) -> c_int;
+    #[cfg(target_os = "macos")]
+    pub unsafe fn ghostty_engine_layer(engine: *mut Engine) -> *mut c_void;
+    #[cfg(target_os = "macos")]
+    pub unsafe fn ghostty_engine_display(engine: *mut Engine, display: u32);
     pub unsafe fn ghostty_engine_take_frame(engine: *mut Engine, out: *mut Frame) -> bool;
     pub unsafe fn ghostty_engine_snapshot(engine: *mut Engine, out: *mut Snapshot);
     pub unsafe fn ghostty_engine_resize(engine: *mut Engine, width: u32, height: u32, scale: f32) -> c_int;
@@ -134,7 +139,7 @@ mod tests {
     #[test]
     fn layout_matches_engine() {
         let ours = layout! {
-            Options { abi_version, width, height, scale, argv, argc, sound, crt_effect, wakeup, userdata }
+            Options { abi_version, width, height, scale, argv, argc, sound, crt_effect, native_layer, wakeup, userdata }
             Rect { x, y, width, height }
             Frame { pixels, pixels_len, width, height, revision, damage, damage_len }
             Snapshot { bells, columns, rows, cell_width, cell_height, child_exited, close_requested, paste_requested, mouse_shape }
