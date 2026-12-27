@@ -17,8 +17,11 @@ defaults:
     shell: bash -euo pipefail {0}
 
 jobs:
+  # Only when dispatched, because hosted macOS runners can take hours to start.
+  # Dispatch it on a commit before releasing it.
   macos:
     name: Lint and test (macOS)
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: xcode-27
     timeout-minutes: 45
     permissions:
@@ -104,6 +107,6 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Fail unless every job passed
-        if: ${{ needs.macos.result != 'success' || needs.linux.result != 'success' }}
+      - name: Fail unless every job that applies passed
+        if: ${{ needs.linux.result != 'success' || !contains(fromJSON('["success", "skipped"]'), needs.macos.result) }}
         run: exit 1
