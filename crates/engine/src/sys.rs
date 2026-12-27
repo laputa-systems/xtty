@@ -4,7 +4,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 #[repr(C)]
 pub struct Engine {
@@ -19,6 +19,7 @@ pub struct Options {
     pub scale: f32,
     pub argv: *const *const c_char,
     pub argc: usize,
+    pub sound: bool,
     pub wakeup: Option<unsafe extern "C" fn(*mut c_void)>,
     pub userdata: *mut c_void,
 }
@@ -56,6 +57,7 @@ pub struct Snapshot {
     /// Answer with [`Engine::paste`](crate::Engine::paste), using empty text
     /// when the clipboard has none.
     pub paste_requested: bool,
+    pub(crate) mouse_shape: c_int,
 }
 
 /// The middle of the bottom edge of the cursor's cell, in logical pixels from
@@ -106,6 +108,9 @@ unsafe extern "C" {
     pub unsafe fn ghostty_engine_paste(engine: *mut Engine, text: *const u8, len: usize, confirmed: bool) -> c_int;
     pub unsafe fn ghostty_engine_take_copied(engine: *mut Engine) -> Bytes;
     pub unsafe fn ghostty_engine_title(engine: *mut Engine) -> Bytes;
+    pub unsafe fn ghostty_engine_text(engine: *mut Engine, kind: c_int) -> Bytes;
+    pub unsafe fn ghostty_engine_sound_key(engine: *mut Engine, keycode: u32, action: c_int, repeat: bool, flags: u64);
+    pub unsafe fn ghostty_engine_visible(engine: *mut Engine, visible: bool) -> c_int;
     pub unsafe fn ghostty_engine_feed(engine: *mut Engine, bytes: *const u8, len: usize);
 }
 
@@ -128,10 +133,10 @@ mod tests {
     #[test]
     fn layout_matches_engine() {
         let ours = layout! {
-            Options { abi_version, width, height, scale, argv, argc, wakeup, userdata }
+            Options { abi_version, width, height, scale, argv, argc, sound, wakeup, userdata }
             Rect { x, y, width, height }
             Frame { pixels, pixels_len, width, height, revision, damage, damage_len }
-            Snapshot { bells, columns, rows, cell_width, cell_height, child_exited, close_requested, paste_requested }
+            Snapshot { bells, columns, rows, cell_width, cell_height, child_exited, close_requested, paste_requested, mouse_shape }
             ImePoint { x, y, width, height }
             Bytes { ptr, len }
             Key { keycode, action, mods, consumed_mods, unshifted_codepoint, text, text_len, composing, text_only }

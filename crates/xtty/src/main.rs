@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 use std::{env, fs, io, thread};
 
-use xtty_engine::{Engine, Geometry};
+use xtty_engine::{Engine, Geometry, Sound};
 
 const USAGE: &str = "usage: xtty [--] [COMMAND [ARG...]]
        xtty --version
@@ -69,7 +69,7 @@ fn window(_: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
 fn capture(command: &[&str]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let main = thread::current();
     let geometry = Geometry { width: 1600, height: 1000, scale: 2.0 };
-    let mut engine = Engine::new(geometry, command, move || main.unpark())?;
+    let mut engine = Engine::new(geometry, command, Sound::Off, move || main.unpark())?;
     let mut ppm = Vec::new();
     let mut last_frame = Instant::now();
     loop {

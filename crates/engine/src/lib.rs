@@ -63,6 +63,57 @@ pub struct Geometry {
     pub scale: f32,
 }
 
+/// Whether the engine plays key sounds and answers `ghostty mute`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    Off,
+    On,
+}
+
+/// A physical key transition, for its sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeySound {
+    Down { repeat: bool },
+    Up,
+    /// A modifier changed. Carries the raw macOS event flags.
+    Flags(u64),
+}
+
+/// The pointer the program or the terminal asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointer {
+    Arrow,
+    ContextMenu,
+    Hand,
+    Crosshair,
+    Text,
+    VerticalText,
+    NotAllowed,
+    Grab,
+    Grabbing,
+    ResizeHorizontal,
+    ResizeVertical,
+}
+
+impl Snapshot {
+    /// Shapes without a native equivalent become an arrow.
+    pub fn pointer(&self) -> Pointer {
+        match self.mouse_shape {
+            1 => Pointer::ContextMenu,
+            3 => Pointer::Hand,
+            7 => Pointer::Crosshair,
+            8 => Pointer::Text,
+            9 => Pointer::VerticalText,
+            14 => Pointer::NotAllowed,
+            15 => Pointer::Grab,
+            16 => Pointer::Grabbing,
+            18 | 21 | 23 | 28 => Pointer::ResizeHorizontal,
+            19 | 20 | 22 | 29 => Pointer::ResizeVertical,
+            _ => Pointer::Arrow,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Release = 0,
@@ -82,6 +133,7 @@ impl Mods {
     pub const ALT: Self = Self(1 << 2);
     pub const SUPER: Self = Self(1 << 3);
     pub const CAPS_LOCK: Self = Self(1 << 4);
+    pub const NUM_LOCK: Self = Self(1 << 5);
     pub const RIGHT_SHIFT: Self = Self(1 << 6);
     pub const RIGHT_CTRL: Self = Self(1 << 7);
     pub const RIGHT_ALT: Self = Self(1 << 8);
@@ -89,6 +141,10 @@ impl Mods {
 
     pub fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
+    }
+
+    pub fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
     }
 }
 
@@ -156,6 +212,7 @@ impl Engine {
     pub fn new(
         geometry: Geometry,
         argv: &[&str],
+        sound: Sound,
         wakeup: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let args = argv
@@ -172,6 +229,7 @@ impl Engine {
             scale: geometry.scale,
             argv: pointers.as_ptr(),
             argc: pointers.len(),
+            sound: sound == Sound::On,
             wakeup: Some(wake),
             userdata: ptr::from_ref(&*wakeup).cast_mut().cast(),
         };
@@ -296,6 +354,34 @@ impl Engine {
     pub fn take_copied(&mut self) -> Option<String> {
         // SAFETY: as for tick; the bytes are copied before the next call.
         unsafe { text(sys::ghostty_engine_take_copied(self.raw.as_ptr())) }
+    }
+
+    /// The text on screen. Reading it blocks the terminal, so do not poll it.
+    pub fn screen_text(&mut self) -> Option<String> {
+        // SAFETY: as for take_copied.
+        unsafe { text(sys::ghostty_engine_text(self.raw.as_ptr(), 0)) }
+    }
+
+    pub fn selected_text(&mut self) -> Option<String> {
+        // SAFETY: as for take_copied.
+        unsafe { text(sys::ghostty_engine_text(self.raw.as_ptr(), 1)) }
+    }
+
+    /// Reports a physical key for its sound, before anything consumes it.
+    pub fn sound_key(&mut self, code: u32, transition: KeySound) {
+        let (action, repeat, flags) = match transition {
+            KeySound::Down { repeat } => (1, repeat, 0),
+            KeySound::Up => (2, false, 0),
+            KeySound::Flags(flags) => (3, false, flags),
+        };
+        // SAFETY: as for tick.
+        unsafe { sys::ghostty_engine_sound_key(self.raw.as_ptr(), code, action, repeat, flags) }
+    }
+
+    /// Rendering pauses while no part of the window can be seen.
+    pub fn visible(&mut self, visible: bool) -> Result<(), Error> {
+        // SAFETY: as for tick.
+        check(unsafe { sys::ghostty_engine_visible(self.raw.as_ptr(), visible) })
     }
 
     /// The title the program set, once it has set one.

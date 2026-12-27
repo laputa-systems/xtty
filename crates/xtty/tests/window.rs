@@ -24,6 +24,7 @@ mod macos {
     };
     use objc2_foundation::{NSDate, NSNotFound, NSPoint, NSRange, NSRunLoop, NSString, ns_string};
     use xtty::macos::{TerminalView, open};
+    use xtty_engine::Sound;
 
     const DEADLINE: Duration = Duration::from_secs(20);
 
@@ -92,7 +93,7 @@ mod macos {
         // The title says the child is ready to read raw bytes.
         let script = r#"stty raw -echo; printf '\033[2J\033[Hcopy me\033]2;ready\a'; exec cat > "$0""#;
         let command = ["/bin/sh", "-c", script, output.to_str().unwrap()];
-        let (window, view) = open(mtm, &command, pasteboard.clone()).unwrap();
+        let (window, view) = open(mtm, &command, Sound::Off, pasteboard.clone()).unwrap();
         wait("the child", || window.title().to_string() == "ready");
         wait("a frame", || unsafe { view.layer().unwrap().contents() }.is_some());
 
@@ -105,6 +106,14 @@ mod macos {
         assert!(view.performKeyEquivalent(&press(&window, NSEventModifierFlags::Command, "c", 0x08)));
         let copied = pasteboard.stringForType(unsafe { NSPasteboardTypeString }).map(|text| text.to_string());
         assert_eq!(copied.as_deref(), Some("copy me"));
+
+        let screen: Option<Retained<NSString>> = unsafe { msg_send![&view, accessibilityValue] };
+        assert!(screen.unwrap().to_string().starts_with("copy me"));
+        let selected: Option<Retained<NSString>> = unsafe { msg_send![&view, accessibilitySelectedText] };
+        assert_eq!(selected.unwrap().to_string(), "copy me");
+        let part: Option<Retained<NSString>> =
+            unsafe { msg_send![&view, accessibilityStringForRange: NSRange::new(5, 2)] };
+        assert_eq!(part.unwrap().to_string(), "me");
 
         let none = NSEventModifierFlags::empty();
         let control = NSEventModifierFlags::Control;

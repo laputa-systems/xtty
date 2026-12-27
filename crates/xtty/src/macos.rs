@@ -2,29 +2,37 @@
 //! engine threads only ask the main queue to call `TerminalView::sync`.
 
 use std::cell::{Cell, RefCell};
-use std::ptr;
+use std::ptr::{self, NonNull};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
+use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSCursor,
-    NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSPasteboard, NSPasteboardTypeString,
-    NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowStyleMask,
+    NSAccessibilityRole, NSAccessibilityTextAreaRole, NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSCursor,
+    NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSPasteboard, NSPasteboardTypeString,
+    NSSound, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowDelegate, NSWindowOcclusionState,
+    NSWindowStyleMask,
 };
 use objc2_core_foundation::CFData;
 use objc2_core_graphics::{
-    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB,
+    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGEvent, CGImage, CGImageAlphaInfo, kCGColorSpaceSRGB,
 };
 use objc2_foundation::{
-    NSArray, NSAttributedString, NSAttributedStringKey, NSNotFound, NSNotification, NSObjectProtocol, NSPoint, NSRange,
+    NSArray, NSAttributedString, NSAttributedStringKey, NSInteger, NSNotFound, NSNotification, NSObjectProtocol, NSPoint, NSRange,
     NSRangePointer, NSRect, NSSize, NSString, NSUInteger, ns_string,
 };
 use objc2_quartz_core::{CALayer, CATransaction, kCAGravityTopLeft};
-use xtty_engine::{Action, Button, Engine, Error, Frame, Geometry, Key, Mods};
+use xtty_engine::{Action, Button, Engine, Error, Frame, Geometry, Key, KeySound, Mods, Pointer, Sound};
+
+/// Accessibility clients ask for the same text many times in a row.
+const TEXT_LIFETIME: Duration = Duration::from_millis(500);
+
+const BELL: &str = "/System/Library/Sounds/Glass.aiff";
 
 const INITIAL_SIZE: NSSize = NSSize::new(960.0, 600.0);
 
@@ -41,6 +49,11 @@ pub struct Ivars {
     marked: RefCell<String>,
     /// Text committed while a key press is being interpreted.
     committed: RefCell<Option<Vec<String>>>,
+    pointer: Cell<Pointer>,
+    /// None when the host is silent.
+    bell: Option<Retained<NSSound>>,
+    bells: Cell<u64>,
+    screen_text: RefCell<Option<(Instant, String)>>,
 }
 
 define_class!(
@@ -62,6 +75,14 @@ define_class!(
         #[unsafe(method(windowDidResignKey:))]
         fn window_did_resign_key(&self, _: &NSNotification) {
             self.with(|engine| engine.focus(false));
+        }
+
+        #[unsafe(method(windowDidChangeOcclusionState:))]
+        fn window_did_change_occlusion(&self, _: &NSNotification) {
+            let visible = self
+                .window()
+                .is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible));
+            self.with(|engine| engine.visible(visible));
         }
 
         #[unsafe(method(windowWillClose:))]
@@ -92,7 +113,59 @@ define_class!(
 
         #[unsafe(method(resetCursorRects))]
         fn reset_cursor_rects(&self) {
-            self.addCursorRect_cursor(self.bounds(), &NSCursor::IBeamCursor());
+            self.addCursorRect_cursor(self.bounds(), &cursor(self.ivars().pointer.get()));
+        }
+
+        #[unsafe(method(isAccessibilityElement))]
+        fn is_accessibility_element(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method_id(accessibilityRole))]
+        fn accessibility_role(&self) -> Option<Retained<NSAccessibilityRole>> {
+            // SAFETY: AppKit initialises the constant before main.
+            Some(unsafe { NSAccessibilityTextAreaRole }.into())
+        }
+
+        #[unsafe(method_id(accessibilityHelp))]
+        fn accessibility_help(&self) -> Option<Retained<NSString>> {
+            Some(ns_string!("Terminal content area").into())
+        }
+
+        #[unsafe(method_id(accessibilityValue))]
+        fn accessibility_value(&self) -> Option<Retained<NSString>> {
+            Some(NSString::from_str(&self.screen_text()))
+        }
+
+        #[unsafe(method_id(accessibilitySelectedText))]
+        fn accessibility_selected_text(&self) -> Option<Retained<NSString>> {
+            let text = self.ivars().engine.borrow_mut().as_mut().and_then(Engine::selected_text);
+            text.map(|text| NSString::from_str(&text))
+        }
+
+        #[unsafe(method(accessibilityNumberOfCharacters))]
+        fn accessibility_number_of_characters(&self) -> NSInteger {
+            self.screen_text().encode_utf16().count() as NSInteger
+        }
+
+        #[unsafe(method(accessibilityVisibleCharacterRange))]
+        fn accessibility_visible_character_range(&self) -> NSRange {
+            NSRange::new(0, self.screen_text().encode_utf16().count())
+        }
+
+        #[unsafe(method(accessibilityLineForIndex:))]
+        fn accessibility_line_for_index(&self, index: NSInteger) -> NSInteger {
+            let index = usize::try_from(index).unwrap_or(0);
+            let text = self.screen_text();
+            text.encode_utf16().take(index).filter(|unit| *unit == u16::from(b'\n')).count() as NSInteger
+        }
+
+        #[unsafe(method_id(accessibilityStringForRange:))]
+        fn accessibility_string_for_range(&self, range: NSRange) -> Option<Retained<NSString>> {
+            let text: Vec<u16> = self.screen_text().encode_utf16().collect();
+            let end = range.location.checked_add(range.length);
+            let part = end.and_then(|end| text.get(range.location..end));
+            part.map(|part| NSString::from_str(&String::from_utf16_lossy(part)))
         }
 
         #[unsafe(method(keyDown:))]
@@ -326,6 +399,36 @@ impl TerminalView {
         })
     }
 
+    fn screen_text(&self) -> String {
+        let mut cache = self.ivars().screen_text.borrow_mut();
+        if let Some((read, text)) = &*cache
+            && read.elapsed() < TEXT_LIFETIME
+        {
+            return text.clone();
+        }
+        let text = self.ivars().engine.borrow_mut().as_mut().and_then(Engine::screen_text).unwrap_or_default();
+        *cache = Some((Instant::now(), text.clone()));
+        text
+    }
+
+    /// Reports a physical key for its sound. This runs before the event is
+    /// handled, so shortcuts and menu keys sound as well.
+    fn sound(&self, event: &NSEvent) {
+        let transition = match event.r#type() {
+            NSEventType::KeyDown => KeySound::Down { repeat: event.isARepeat() },
+            NSEventType::KeyUp => KeySound::Up,
+            // Unlike the event's own modifier flags, the raw ones tell left
+            // from right for every key.
+            NSEventType::FlagsChanged => KeySound::Flags(
+                event.CGEvent().map_or(event.modifierFlags().0 as u64, |raw| CGEvent::flags(Some(&raw)).0),
+            ),
+            _ => return,
+        };
+        if let Some(engine) = self.ivars().engine.borrow_mut().as_mut() {
+            engine.sound_key(event.keyCode().into(), transition);
+        }
+    }
+
     fn composing(&self) -> bool {
         !self.ivars().marked.borrow().is_empty()
     }
@@ -361,6 +464,17 @@ impl TerminalView {
         if snapshot.close_requested || snapshot.child_exited {
             self.stop();
             return;
+        }
+        if self.ivars().bells.replace(snapshot.bells) != snapshot.bells
+            && let Some(bell) = &self.ivars().bell
+        {
+            bell.stop();
+            bell.play();
+        }
+        if self.ivars().pointer.replace(snapshot.pointer()) != snapshot.pointer()
+            && let Some(window) = self.window()
+        {
+            window.invalidateCursorRectsForView(self);
         }
         if let (Some(window), Some(title)) = (self.window(), title) {
             let title = NSString::from_str(&title);
@@ -586,6 +700,7 @@ impl TerminalView {
 pub fn open(
     mtm: MainThreadMarker,
     command: &[&str],
+    sound: Sound,
     pasteboard: Retained<NSPasteboard>,
 ) -> Result<(Retained<NSWindow>, Retained<TerminalView>), Error> {
     let frame = NSRect::new(NSPoint::ZERO, INITIAL_SIZE);
@@ -608,7 +723,7 @@ pub fn open(
     window.setTitle(ns_string!("XTTY"));
 
     let pending = Arc::new(AtomicBool::new(false));
-    let engine = Engine::new(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, move || {
+    let engine = Engine::new(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, sound, move || {
         if pending.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -627,6 +742,12 @@ pub fn open(
         pasteboard,
         marked: RefCell::default(),
         committed: RefCell::default(),
+        pointer: Cell::new(Pointer::Text),
+        bell: (sound == Sound::On)
+            .then(|| NSSound::initWithContentsOfFile_byReference(NSSound::alloc(), ns_string!(BELL), true))
+            .flatten(),
+        bells: Cell::new(0),
+        screen_text: RefCell::default(),
     });
     // SAFETY: initWithFrame is NSView's designated initialiser.
     let view: Retained<TerminalView> = unsafe { msg_send![super(view), initWithFrame: frame] };
@@ -668,12 +789,29 @@ pub fn run(mtm: MainThreadMarker, command: &[&str]) -> Result<(), Error> {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     app.setMainMenu(Some(&menu(mtm)));
-    let (window, view) = open(mtm, command, NSPasteboard::generalPasteboard())?;
+    let (window, view) = open(mtm, command, Sound::On, NSPasteboard::generalPasteboard())?;
+    let listener = view.clone();
+    let listen = RcBlock::new(move |event: NonNull<NSEvent>| {
+        // SAFETY: AppKit passes a live event and keeps it for the call.
+        listener.sound(unsafe { event.as_ref() });
+        event.as_ptr()
+    });
+    // SAFETY: the block returns the event it was given.
+    let monitor = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+            NSEventMask::KeyDown | NSEventMask::KeyUp | NSEventMask::FlagsChanged,
+            &listen,
+        )
+    };
     window.center();
     window.makeKeyAndOrderFront(None);
     #[expect(deprecated, reason = "activate() only asks the active app to yield, so a shell launch stays behind it")]
     app.activateIgnoringOtherApps(true);
     app.run();
+    if let Some(monitor) = monitor {
+        // SAFETY: this is the monitor added above, removed once.
+        unsafe { NSEvent::removeMonitor(&monitor) };
+    }
     view.close()
 }
 
@@ -693,6 +831,24 @@ fn menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     let bar = NSMenu::new(mtm);
     bar.addItem(&app_item);
     bar
+}
+
+fn cursor(pointer: Pointer) -> Retained<NSCursor> {
+    match pointer {
+        Pointer::Arrow => NSCursor::arrowCursor(),
+        Pointer::ContextMenu => NSCursor::contextualMenuCursor(),
+        Pointer::Hand => NSCursor::pointingHandCursor(),
+        Pointer::Crosshair => NSCursor::crosshairCursor(),
+        Pointer::Text => NSCursor::IBeamCursor(),
+        Pointer::VerticalText => NSCursor::IBeamCursorForVerticalLayout(),
+        Pointer::NotAllowed => NSCursor::operationNotAllowedCursor(),
+        Pointer::Grab => NSCursor::openHandCursor(),
+        Pointer::Grabbing => NSCursor::closedHandCursor(),
+        #[expect(deprecated, reason = "the replacement needs macOS 15")]
+        Pointer::ResizeHorizontal => NSCursor::resizeLeftRightCursor(),
+        #[expect(deprecated, reason = "the replacement needs macOS 15")]
+        Pointer::ResizeVertical => NSCursor::resizeUpDownCursor(),
+    }
 }
 
 fn confirm_paste(mtm: MainThreadMarker, text: &str) -> bool {
