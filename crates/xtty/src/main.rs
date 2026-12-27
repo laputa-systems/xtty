@@ -61,9 +61,9 @@ fn window(command: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
     Ok(xtty::macos::run(mtm, command)?)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn window(_: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
-    Err(io::Error::other("windows are only supported on macOS; use --headless").into())
+#[cfg(target_os = "linux")]
+fn window(command: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    xtty::wayland::run(&wayland_client::Connection::connect_to_env()?, command, Sound::On)
 }
 
 fn capture(command: &[&str]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {

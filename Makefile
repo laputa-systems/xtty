@@ -1,4 +1,4 @@
-.PHONY: engine build test
+.PHONY: engine build test test-linux
 
 engine:
 	sh scripts/engine.sh
@@ -8,3 +8,6 @@ build: engine
 
 test: engine
 	cargo test --workspace
+
+test-linux:
+	sh scripts/test-linux.sh
