@@ -2,9 +2,13 @@
 
 ## Status
 
-State: active, Tier 2 candidate; roadmap only, no implementation or acceptance results yet. Owner direction 2026-12-26: develop XTTY and the subtractive Ghostty fork concurrently under one coordinator. XTTY owns the additive Rust application and the implementation-independent qualification lab. [Ghostty's roadmap](https://github.com/joshuarli/ghostty/blob/main/docs/roadmap.md) owns the subtractive DB campaign. Neither candidate is the production winner yet.
+State: active, Tier 2 candidate. The Rust → Zig → framebuffer path works on macOS arm64: `xtty --headless OUT.ppm COMMAND...` runs a command in a PTY through Ghostty's full surface and writes the rendered frame. There is no window, Linux build, comparator or qualification result yet. Owner direction 2026-12-26: develop XTTY and the subtractive Ghostty fork concurrently under one coordinator. XTTY owns the additive Rust application and the implementation-independent qualification lab. [Ghostty's roadmap](https://github.com/joshuarli/ghostty/blob/main/docs/roadmap.md) owns the subtractive DB campaign. Neither candidate is the production winner yet.
 
-Next: XT0 bootstrap both checkouts, pin oracle/asset manifest, stand up deterministic headless replay; start independent platform and core-boundary investigations immediately. Resume: "resume the dual terminal campaign". Do not wait for the subtractive implementation to finish.
+Evidence: `make engine && make test` builds the Ghostty revision in `engine.lock` and runs the ABI layout check plus one surface test: exact painted pixels, bell, refusal of a second engine, an escape sequence split into single bytes, key input echoed through the PTY, resize, teardown and re-creation, and an exact DSR reply read by the child.
+
+Engine gaps: clipboard, mouse, composition and paste are absent from the ABI; `TERM` is `xterm-256color` until terminfo ships with the application; the child exit code is not exposed because macOS reports 0; the archive still contains C and C++. Redistribution rights for the personal font are not verified.
+
+Next, in order: (1) native windows on macOS (XT4) and Linux (XT3) over the working engine, starting with a frame and keyboard; (2) a small comparator that runs each engine in its own process, with expected results written from the specifications, a non-Ghostty reference and negative controls (XT7); (3) the no-C closure (XT6). Do not extend the qualification machinery ahead of a usable window. Resume: "resume the dual terminal campaign".
 
 ## Pinned starting inputs
 
@@ -12,7 +16,7 @@ These are source revisions inspected or resolved at planning time, not claims of
 
 | Input | Revision | Purpose |
 | --- | --- | --- |
-| [joshuarli/ghostty](https://github.com/joshuarli/ghostty/tree/6f27f0a0dd17f269ce474336db7b323dbf901d26) | 6f27f0a0dd17f269ce474336db7b323dbf901d26 | Immutable behavioral oracle and initial engine donor; Zig minimum 0.17.0 |
+| [joshuarli/ghostty](https://github.com/joshuarli/ghostty/tree/c09e690df98da96f7e0f154df9a0be97caf8afb2) | c09e690df98da96f7e0f154df9a0be97caf8afb2 (tag `oracle/2026-12-26`) | Immutable behavioral oracle, rebased onto upstream 277bf810a. The linked engine is the later revision in `engine.lock` |
 | [Ghostty DB roadmap](https://github.com/joshuarli/ghostty/blob/28e63970c3dbc6f9c7bbbb896e0b54fd42a73ea2/docs/roadmap.md) | 28e63970c3dbc6f9c7bbbb896e0b54fd42a73ea2 | Owner-approved product decisions A–J; follow subsequent coordinated roadmap edits |
 | [ghostty-org/ghostling](https://github.com/ghostty-org/ghostling/tree/63842bf8e5e481160f81d348da9ff6fd27986798) | 63842bf8e5e481160f81d348da9ff6fd27986798 | Minimal embedding reference only; no Raylib or C frontend |
 | [crabc](https://github.com/joshuarli/crabc/tree/0986454bda466a2b2e5b5842a8cc2e8374f99a17) | 0986454bda466a2b2e5b5842a8cc2e8374f99a17 | Target Linux libc/CRT/sysroot and Rust facade; native transition not assumed complete |
