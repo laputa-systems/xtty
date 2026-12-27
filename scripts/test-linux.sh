@@ -5,6 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 target=aarch64-linux-musl
+revision=$(cat engine.lock)
 ENGINE_TARGET=$target sh scripts/engine.sh
 exec docker run --rm --platform linux/arm64 \
 	-v "$PWD:/xtty:ro" -w /xtty \
@@ -13,5 +14,5 @@ exec docker run --rm --platform linux/arm64 \
 	-v xtty-cargo-git:/usr/local/cargo/git \
 	-v xtty-arm64-target:/target \
 	-e CARGO_TARGET_DIR=/target \
-	-e "XTTY_ENGINE_DIR=/xtty/.work/engine/$(cat engine.lock)-$target" \
+	-e "XTTY_ENGINE_DIR=/xtty/.work/engine/$revision-$target" \
 	rust:1-alpine cargo test --locked --workspace

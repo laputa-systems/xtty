@@ -63,11 +63,19 @@ pub struct Geometry {
     pub scale: f32,
 }
 
-/// Whether the engine plays key sounds and answers `ghostty mute`.
+/// Parts of the owner's profile that tests and captures can leave out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sound {
-    Off,
-    On,
+pub struct Features {
+    /// Play key sounds and answer `ghostty mute`.
+    pub sound: bool,
+    /// Draw the CRT effect. It animates highlighted text while focused, so
+    /// frames may keep coming without input.
+    pub crt_effect: bool,
+}
+
+impl Features {
+    pub const NONE: Self = Self { sound: false, crt_effect: false };
+    pub const ALL: Self = Self { sound: true, crt_effect: true };
 }
 
 /// A physical key transition, for its sound.
@@ -212,7 +220,7 @@ impl Engine {
     pub fn new(
         geometry: Geometry,
         argv: &[&str],
-        sound: Sound,
+        features: Features,
         wakeup: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let args = argv
@@ -229,7 +237,8 @@ impl Engine {
             scale: geometry.scale,
             argv: pointers.as_ptr(),
             argc: pointers.len(),
-            sound: sound == Sound::On,
+            sound: features.sound,
+            crt_effect: features.crt_effect,
             wakeup: Some(wake),
             userdata: ptr::from_ref(&*wakeup).cast_mut().cast(),
         };
@@ -362,6 +371,7 @@ impl Engine {
         unsafe { text(sys::ghostty_engine_text(self.raw.as_ptr(), 0)) }
     }
 
+    /// The selected text. It blocks the terminal as `screen_text` does.
     pub fn selected_text(&mut self) -> Option<String> {
         // SAFETY: as for take_copied.
         unsafe { text(sys::ghostty_engine_text(self.raw.as_ptr(), 1)) }

@@ -27,7 +27,7 @@ use objc2_foundation::{
     NSRangePointer, NSRect, NSSize, NSString, NSUInteger, ns_string,
 };
 use objc2_quartz_core::{CALayer, CATransaction, kCAGravityTopLeft};
-use xtty_engine::{Action, Button, Engine, Error, Frame, Geometry, Key, KeySound, Mods, Pointer, Sound};
+use xtty_engine::{Action, Button, Engine, Error, Features, Frame, Geometry, Key, KeySound, Mods, Pointer};
 
 /// Accessibility clients ask for the same text many times in a row.
 const TEXT_LIFETIME: Duration = Duration::from_millis(500);
@@ -700,7 +700,7 @@ impl TerminalView {
 pub fn open(
     mtm: MainThreadMarker,
     command: &[&str],
-    sound: Sound,
+    features: Features,
     pasteboard: Retained<NSPasteboard>,
 ) -> Result<(Retained<NSWindow>, Retained<TerminalView>), Error> {
     let frame = NSRect::new(NSPoint::ZERO, INITIAL_SIZE);
@@ -723,7 +723,7 @@ pub fn open(
     window.setTitle(ns_string!("XTTY"));
 
     let pending = Arc::new(AtomicBool::new(false));
-    let engine = Engine::new(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, sound, move || {
+    let engine = Engine::new(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, features, move || {
         if pending.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -743,7 +743,8 @@ pub fn open(
         marked: RefCell::default(),
         committed: RefCell::default(),
         pointer: Cell::new(Pointer::Text),
-        bell: (sound == Sound::On)
+        bell: features
+            .sound
             .then(|| NSSound::initWithContentsOfFile_byReference(NSSound::alloc(), ns_string!(BELL), true))
             .flatten(),
         bells: Cell::new(0),
@@ -789,7 +790,7 @@ pub fn run(mtm: MainThreadMarker, command: &[&str]) -> Result<(), Error> {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     app.setMainMenu(Some(&menu(mtm)));
-    let (window, view) = open(mtm, command, Sound::On, NSPasteboard::generalPasteboard())?;
+    let (window, view) = open(mtm, command, Features::ALL, NSPasteboard::generalPasteboard())?;
     let listener = view.clone();
     let listen = RcBlock::new(move |event: NonNull<NSEvent>| {
         // SAFETY: AppKit passes a live event and keeps it for the call.

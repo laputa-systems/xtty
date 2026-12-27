@@ -24,7 +24,7 @@ mod macos {
     };
     use objc2_foundation::{NSDate, NSNotFound, NSPoint, NSRange, NSRunLoop, NSString, ns_string};
     use xtty::macos::{TerminalView, open};
-    use xtty_engine::Sound;
+    use xtty_engine::Features;
 
     const DEADLINE: Duration = Duration::from_secs(20);
 
@@ -93,7 +93,7 @@ mod macos {
         // The title says the child is ready to read raw bytes.
         let script = r#"stty raw -echo; printf '\033[2J\033[Hcopy me\033]2;ready\a'; exec cat > "$0""#;
         let command = ["/bin/sh", "-c", script, output.to_str().unwrap()];
-        let (window, view) = open(mtm, &command, Sound::Off, pasteboard.clone()).unwrap();
+        let (window, view) = open(mtm, &command, Features::NONE, pasteboard.clone()).unwrap();
         wait("the child", || window.title().to_string() == "ready");
         wait("a frame", || unsafe { view.layer().unwrap().contents() }.is_some());
 

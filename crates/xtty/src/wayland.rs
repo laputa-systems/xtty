@@ -25,7 +25,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_ma
 use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-use xtty_engine::{Action, Button, Engine, Error, Frame, Geometry, Key, KeySound, Pointer, Rect, Sound};
+use xtty_engine::{Action, Button, Engine, Error, Features, Frame, Geometry, Key, KeySound, Pointer, Rect};
 
 use crate::keyboard::{Keyboard, Stroke};
 
@@ -54,11 +54,11 @@ const CONFIRM_TITLE: &str = "This text could run a command. Paste again to confi
 const TEXT_TYPES: [&str; 5] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
 
 /// Runs `command` in a window until it exits or the window closes.
-pub fn run(connection: &Connection, command: &[&str], sound: Sound) -> Result<(), Failure> {
+pub fn run(connection: &Connection, command: &[&str], features: Features) -> Result<(), Failure> {
     let (globals, mut queue) = registry_queue_init::<Window>(connection)?;
     let handle = queue.handle();
     let wakeup = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
-    let mut window = Window::new(&globals, &handle, command, sound, Arc::clone(&wakeup))?;
+    let mut window = Window::new(&globals, &handle, command, features, Arc::clone(&wakeup))?;
     loop {
         queue.dispatch_pending(&mut window)?;
         window.update(&handle)?;
@@ -198,7 +198,7 @@ struct Composition {
 struct Window {
     engine: Option<Engine>,
     command: Vec<String>,
-    sound: Sound,
+    features: Features,
     wakeup: Arc<OwnedFd>,
     failure: Option<Failure>,
     done: bool,
@@ -254,7 +254,7 @@ impl Window {
         globals: &GlobalList,
         handle: &QueueHandle<Self>,
         command: &[&str],
-        sound: Sound,
+        features: Features,
         wakeup: Arc<OwnedFd>,
     ) -> Result<Self, Failure> {
         let compositor: wl_compositor::WlCompositor = globals.bind(handle, 4..=6, ())?;
@@ -292,7 +292,7 @@ impl Window {
         Ok(Self {
             engine: None,
             command: command.iter().map(|part| part.to_string()).collect(),
-            sound,
+            features,
             wakeup,
             failure: None,
             done: false,
@@ -387,7 +387,7 @@ impl Window {
         let wake = move || {
             let _ = rustix::io::write(&wakeup, &1u64.to_ne_bytes());
         };
-        match Engine::new(self.geometry(), &command, self.sound, wake) {
+        match Engine::new(self.geometry(), &command, self.features, wake) {
             Ok(engine) => self.engine = Some(engine),
             Err(error) => self.fail(error),
         }
@@ -652,7 +652,11 @@ impl Window {
             Err(error) if error.kind() == ErrorKind::WouldBlock => return,
             Ok(_) if incoming.bytes.len() <= MAX_PASTE_BYTES => {}
             // Part of a text must not look like all of it.
-            _ => incoming.bytes.clear(),
+            result => {
+                let reason = result.err().map_or("it is too long".to_owned(), |error| error.to_string());
+                eprintln!("xtty: ignored the pasted text: {reason}");
+                incoming.bytes.clear();
+            }
         }
         let bytes = std::mem::take(&mut incoming.bytes);
         self.incoming = None;

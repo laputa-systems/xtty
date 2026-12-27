@@ -4,7 +4,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use xtty_engine::{Action, Engine, Error, Geometry, Key, Mods, Snapshot, Sound};
+use xtty_engine::{Action, Engine, Error, Features, Frame, Geometry, Key, Mods, Snapshot};
 
 const GEOMETRY: Geometry = Geometry { width: 800, height: 600, scale: 1.0 };
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -16,9 +16,9 @@ struct Host {
 }
 
 impl Host {
-    fn new(argv: &[&str], sound: Sound) -> Self {
+    fn new(argv: &[&str], features: Features) -> Self {
         let main = thread::current();
-        let engine = Engine::new(GEOMETRY, argv, sound, move || main.unpark()).unwrap();
+        let engine = Engine::new(GEOMETRY, argv, features, move || main.unpark()).unwrap();
         Self { engine, pixels: Vec::new(), size: (0, 0) }
     }
 
@@ -52,17 +52,17 @@ fn surface_runs_a_child_and_renders_it() {
         (Geometry { scale: f32::NAN, ..GEOMETRY }, &["/bin/cat"]),
         (GEOMETRY, &[]),
     ] {
-        assert!(matches!(Engine::new(geometry, argv, Sound::Off, || {}), Err(Error::InvalidArgument)));
+        assert!(matches!(Engine::new(geometry, argv, Features::NONE, || {}), Err(Error::InvalidArgument)));
     }
 
     // A true-colour background fills exactly the cells the child painted.
-    let mut host = Host::new(&["/bin/sh", "-c", r"printf '\033[48;2;10;200;30m    \033[0m\a'; exec cat"], Sound::Off);
+    let mut host = Host::new(&["/bin/sh", "-c", r"printf '\033[48;2;10;200;30m    \033[0m\a'; exec cat"], Features::NONE);
     host.pump_until("the painted cells", |pixels, size, state| {
         let cells = 4 * state.cell_width as usize * state.cell_height as usize;
         size == (800, 600) && state.bells == 1 && count(pixels, [10, 200, 30]) == cells
     });
     assert!(matches!(
-        Engine::new(GEOMETRY, &["/bin/cat"], Sound::Off, || {}),
+        Engine::new(GEOMETRY, &["/bin/cat"], Features::NONE, || {}),
         Err(Error::AlreadyExists)
     ));
 
@@ -106,9 +106,44 @@ fn surface_runs_a_child_and_renders_it() {
     // or bell plays, so this covers its start, its mute target and its stop.
     let script = r#"stty raw -echo; printf '\033[5n'; reply=$(dd bs=1 count=4 2>/dev/null)
         [ "$reply" = "$(printf '\033[0n')" ] && [ "$GHOSTTY_MUTE_PID" = "$1" ] && printf '\033[48;2;30;10;200m \033[0m'"#;
-    let mut host = Host::new(&["/bin/sh", "-c", script, "sh", &std::process::id().to_string()], Sound::On);
+    let mut host = Host::new(&["/bin/sh", "-c", script, "sh", &std::process::id().to_string()], Features { sound: true, ..Features::NONE });
     host.pump_until("the reply and the exit", |pixels, _, state| {
         state.child_exited
             && count(pixels, [30, 10, 200]) == state.cell_width as usize * state.cell_height as usize
     });
+    drop(host);
+
+    // With the CRT effect a highlight pulses without input, redrawing only
+    // itself, until the window loses focus.
+    let mut host = Host::new(
+        &["/bin/sh", "-c", r"printf '\033[2J\033[H\033[48;2;10;200;30m    \033[0m\a'; exec cat"],
+        Features { crt_effect: true, ..Features::NONE },
+    );
+    host.engine.focus(true).unwrap();
+    host.pump_until("the highlight", |pixels, _, state| state.bells == 1 && !pixels.is_empty());
+    let cell = host.engine.snapshot();
+    let start = Instant::now();
+    let mut pulses = 0;
+    while pulses < 5 {
+        host.engine.tick().unwrap();
+        if let Some(Frame { damage: Some(damage), .. }) = host.engine.take_frame() {
+            pulses += usize::from(damage.iter().all(|rect| {
+                rect.width > 0
+                    && rect.x + rect.width < 8 * cell.cell_width
+                    && rect.y + rect.height < 3 * cell.cell_height
+            }));
+        }
+        assert!(start.elapsed() < DEADLINE, "timed out after {pulses} pulses");
+        thread::park_timeout(Duration::from_millis(20));
+    }
+    host.engine.focus(false).unwrap();
+    let mut last_frame = Instant::now();
+    while last_frame.elapsed() < Duration::from_millis(500) {
+        host.engine.tick().unwrap();
+        if host.engine.take_frame().is_some() {
+            last_frame = Instant::now();
+        }
+        assert!(start.elapsed() < 2 * DEADLINE, "an unfocused window keeps drawing");
+        thread::park_timeout(Duration::from_millis(20));
+    }
 }

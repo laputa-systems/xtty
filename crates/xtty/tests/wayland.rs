@@ -25,7 +25,7 @@ use wayland_server::protocol::{
     wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_server::{Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource, WEnum};
-use xtty_engine::Sound;
+use xtty_engine::Features;
 
 const DEADLINE: Duration = Duration::from_secs(20);
 const GREEN: [u8; 3] = [10, 200, 30];
@@ -392,7 +392,7 @@ fn a_plain_compositor_is_enough() {
 
 fn run(stream: UnixStream, command: &[&str], compositor: thread::JoinHandle<()>) {
     let connection = wayland_client::Connection::from_socket(stream).unwrap();
-    let result = xtty::wayland::run(&connection, command, Sound::Off);
+    let result = xtty::wayland::run(&connection, command, Features::NONE);
     drop(connection);
     if let Err(error) = &result {
         eprintln!("the window failed: {error}");
