@@ -20,7 +20,8 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = ["st
 
 [target.'cfg(target_os = "linux")'.dependencies]
 kbvm = { git = "https://github.com/laputa-systems/kbvm", rev = "c21a0508a6505639ec0d46e6f21a60de2d83e2e4" }
-rustix = { version = "1.1", features = ["event", "fs", "pipe"] }
+rustix = { package = "laputa-rustix", version = "1.1", registry = "mycrates", features = ["event", "pipe"] }
+wayland-client-core = { git = "https://github.com/laputa-systems/tinyland", rev = "1ec99ab0ca071aa72c1ae9e824ba141e80944dc2" }
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 

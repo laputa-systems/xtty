@@ -2,6 +2,28 @@
 
 ## Status
 
+### Shared Linux client
+
+XTTY and the Tinyland launcher use [the same client library](https://github.com/laputa-systems/tinyland/tree/1ec99ab0ca071aa72c1ae9e824ba141e80944dc2/wayland-client-core)
+for the backing file, buffer bounds, damage clipping, release, XKB map reads
+and repeat timing. XTTY still decides when to render, tracks stale regions,
+maps physical keys and handles IME, clipboard, scale and pointer policy.
+The application and shared crate use `laputa-rustix` from the fleet registry.
+Upstream Wayland crates still request crates.io `rustix`. Resolve that split
+upstream before claiming a single syscall provider. Keep compositor and
+seat code out of the client. Run `make test-linux`, `make qualify` and
+`make test-crabc` on each architecture after changing the pin.
+
+The engine already uses Ghostty's `src/sound/alsa.zig` for direct PCM.
+Tinyland's `alsa-io` handles mixer controls. Laputa's
+`packages/laputa-audio/audio.xsh` routes a desktop mix through `alsaloop`.
+XSH's fixed-size PCM ioctl descriptors overlap with setup, but do not replace
+the terminal's negotiated interleaved writes. Keep one engine playback path
+and no mandatory service. Compare negotiation, underrun recovery and mute
+on hardware before any replacement.
+
+### Terminal status
+
 State: active, Tier 2 candidate. The Rust → Zig → framebuffer path works on macOS arm64: `xtty --headless OUT.ppm COMMAND...` runs a command in a PTY through Ghostty's full surface and writes the rendered frame. `xtty [COMMAND...]` opens a native AppKit window over the same engine, written in Rust. On static musl Linux it opens a native Wayland window, also written in Rust. Owner direction 2026-12-26: develop XTTY and the subtractive Ghostty fork concurrently under one coordinator. XTTY owns the additive Rust application and the implementation-independent qualification lab. [Ghostty's roadmap](https://github.com/joshuarli/ghostty/blob/main/docs/roadmap.md) owns the subtractive DB campaign. Neither candidate is the production winner yet.
 
 Both windows start in full screen and show the owner's CRT effect. On macOS the engine renders with Metal into its own layer, which the view hosts, and runs the real shader. On Linux it draws on the CPU, and Ghostty's tests compare that effect with the real shader. Evidence: `make engine && make test` builds the Ghostty revision in `engine.lock` and runs the ABI layout check plus one surface test: exact painted pixels, bell, refusal of a second engine, an escape sequence split into single bytes, key input echoed through the PTY, resize, teardown and re-creation, an exact DSR reply read by the child, and the CRT pulse, which redraws only the highlight and stops without focus. `crates/xtty/tests/window.rs` sends synthetic events to the real view and checks the bytes the child receives: text, an arrow, Return, Ctrl+C, Ctrl+/, a committed input method composition whose uncommitted text stays out, and a paste. It also selects a row with the pointer and copies it. It reads the screen and the selection through the accessibility interface. The window was opened on screen once and exited 0 with its child; its on-screen pixels were not captured, because the session lacks the macOS permission. `sh scripts/test-linux.sh aarch64` and `sh scripts/test-linux.sh x86_64` run the tests on static Linux in an Alpine container; both pass, x86_64 under emulation. `crates/xtty/tests/sway.rs` runs the program under headless Sway at 1.5 scale: full screen, typed text, a paste from `wl-copy`, a scale change, leaving full screen, and exit. `crates/xtty/tests/wayland.rs` runs the real window against a small compositor in the same process: fractional and whole scales, resize, both pixel formats, a request for full screen, a replugged keyboard, keys through a keymap that moves Escape to Caps Lock, key repeat, input method text, pointer selection and shape, copy, paste, and the refusal of a paste that could run a command.

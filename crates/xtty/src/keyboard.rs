@@ -1,15 +1,13 @@
 //! Turns the compositor's key events into engine keys, following its keymap.
 
+use std::error;
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::time::{Duration, Instant};
-use std::{error, io};
 
 use kbvm::lookup::LookupTable;
 use kbvm::{GroupIndex, Keycode, Keysym, ModifierMask, syms};
+use wayland_client_core::keyboard::{read_keymap, repeat_pace};
 use xtty_engine::{Action, Key, Mods};
-
-const MAX_KEYMAP_BYTES: u32 = 4 * 1024 * 1024;
 
 /// XKB keycodes are evdev codes with this offset.
 const XKB_OFFSET: u32 = 8;
@@ -184,17 +182,7 @@ impl Keyboard {
     pub fn set_keymap(&mut self, file: &File, size: u32) -> Result<(), Box<dyn error::Error>> {
         self.release_all();
         self.table = None;
-        if size > MAX_KEYMAP_BYTES {
-            return Err(io::Error::other("the keymap is too large").into());
-        }
-        let mut text = vec![0; size as usize];
-        file.read_exact_at(&mut text, 0)?;
-        let end = text.iter().position(|byte| *byte == 0).unwrap_or(text.len());
-        let context = kbvm::xkb::Context::builder().build();
-        let keymap = context
-            .keymap_from_bytes(kbvm::xkb::diagnostic::WriteToLog, None, &text[..end])
-            .map_err(|error| io::Error::other(error.to_string()))?;
-        self.table = Some(keymap.to_builder().build_lookup_table());
+        self.table = Some(read_keymap(file, size)?);
         Ok(())
     }
 
@@ -205,9 +193,7 @@ impl Keyboard {
 
     /// A rate of zero turns repeat off, as the protocol specifies.
     pub fn set_pace(&mut self, rate: i32, delay: i32) {
-        self.pace = u32::try_from(rate).ok().filter(|rate| *rate > 0).map(|rate| {
-            (Duration::from_millis(delay.max(0) as u64), Duration::from_secs(1) / rate)
-        });
+        self.pace = repeat_pace(rate, delay);
         self.held = None;
     }
 
