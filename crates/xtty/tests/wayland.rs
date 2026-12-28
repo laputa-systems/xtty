@@ -352,9 +352,21 @@ fn input_reaches_the_child() {
 
         // Text with a newline could run a command, so it needs a second paste.
         compositor.offer("x\ny");
-        compositor.chord(&COPY, KEY_V);
+        compositor.key(KEY_LEFTCTRL, wl_keyboard::KeyState::Pressed);
+        compositor.key(KEY_LEFTSHIFT, wl_keyboard::KeyState::Pressed);
+        compositor.modifiers(CONTROL | SHIFT);
+        compositor.key(KEY_V, wl_keyboard::KeyState::Pressed);
         compositor.wait("a warning", |state| state.title.contains("Paste again"));
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(500) {
+            compositor.turn();
+        }
+        compositor.key(KEY_V, wl_keyboard::KeyState::Released);
+        compositor.key(KEY_LEFTSHIFT, wl_keyboard::KeyState::Released);
+        compositor.key(KEY_LEFTCTRL, wl_keyboard::KeyState::Released);
+        compositor.modifiers(0);
         assert_eq!(received(), expected);
+        assert!(compositor.state.title.contains("Paste again"));
         compositor.chord(&COPY, KEY_V);
         compositor.wait("the confirmed paste", |_| received().len() >= expected.len() + 3);
         assert_eq!(&received()[expected.len()..], b"x\ry");

@@ -612,6 +612,8 @@ impl Window {
     }
 
     fn request_paste(&mut self) -> Result<(), Failure> {
+        // Holding a paste binding must never confirm its own warning.
+        self.keyboard.cancel_repeat();
         let kinds = self.selection.as_ref().and_then(|offer| offer.data::<Mutex<Vec<String>>>());
         let kind = kinds.and_then(|kinds| {
             let kinds = kinds.lock().expect("no holder panics");
@@ -629,7 +631,9 @@ impl Window {
     }
 
     fn paste(&mut self, text: String) {
-        let confirmed = self.refused_paste.take().is_some_and(|(refused, _)| refused == text);
+        let confirmed = self.refused_paste.take().is_some_and(|(refused, until)| {
+            Instant::now() < until && refused == text
+        });
         let Some(engine) = &mut self.engine else { return };
         match engine.paste(&text, confirmed) {
             Err(Error::UnsafePaste) => self.refused_paste = Some((text, Instant::now() + CONFIRM_PASTE)),
@@ -833,6 +837,10 @@ on!(wl_keyboard::WlKeyboard, |window, _keyboard, _handle, event| match event {
     }
     wl_keyboard::Event::Leave { .. } => {
         window.keyboard.release_all();
+        window.refused_paste = None;
+        if window.incoming.take().is_some() {
+            window.with(|engine| engine.paste("", false));
+        }
         window.with(|engine| engine.focus(false));
     }
     wl_keyboard::Event::Key { serial, key, state: WEnum::Value(state), .. } => {
