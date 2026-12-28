@@ -68,19 +68,43 @@ pub struct Geometry {
     pub scale: f32,
 }
 
-/// Parts of the owner's profile that tests and captures can leave out.
+/// Uniform layout and bindings from the same revision as the engine.
+#[cfg(target_os = "macos")]
+pub const SHADER_PREFIX: &str = include_str!(env!("ENGINE_SHADER_PREFIX"));
+
+/// Exactly one post-processing pass can be active.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(target_os = "linux", derive(Copy))]
+pub enum Effect {
+    None,
+    Crt,
+    /// Metal fragment source with a main0 entry point and the engine's bindings.
+    #[cfg(target_os = "macos")]
+    Metal(CString),
+}
+
+/// When the effect may request frames without terminal damage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Animation {
+    Off = 0,
+    Focused = 1,
+    Always = 2,
+}
+
+/// Parts of the owner's profile that tests and captures can leave out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(target_os = "linux", derive(Copy))]
 pub struct Features {
     /// Play key sounds and answer `ghostty mute`.
     pub sound: bool,
-    /// Draw the CRT effect. It animates highlighted text while focused, so
-    /// frames may keep coming without input.
-    pub crt_effect: bool,
+    pub effect: Effect,
+    pub animation: Animation,
 }
 
 impl Features {
-    pub const NONE: Self = Self { sound: false, crt_effect: false };
-    pub const ALL: Self = Self { sound: true, crt_effect: true };
+    pub const NONE: Self = Self { sound: false, effect: Effect::None, animation: Animation::Off };
+    pub const ALL: Self = Self { sound: true, effect: Effect::Crt, animation: Animation::Focused };
 }
 
 /// A physical key transition, for its sound.
@@ -275,8 +299,14 @@ impl Engine {
             argc: pointers.len(),
             terminfo: terminfo.as_ref().map_or(ptr::null(), |dir| dir.as_ptr()),
             sound: features.sound,
-            crt_effect: features.crt_effect,
+            crt_effect: features.effect == Effect::Crt,
+            metal_source: match &features.effect {
+                #[cfg(target_os = "macos")]
+                Effect::Metal(source) => source.as_ptr(),
+                Effect::None | Effect::Crt => ptr::null(),
+            },
             native_layer,
+            shader_animation: features.animation as u8,
             wakeup: Some(wake),
             userdata: ptr::from_ref(&*wakeup).cast_mut().cast(),
         };

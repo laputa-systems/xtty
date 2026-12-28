@@ -14,8 +14,10 @@ trap 'interrupt INT' INT
 trap 'interrupt TERM' TERM
 trap 'interrupt HUP' HUP
 lib=$fixture/.work/engine/fixture/lib
-mkdir -p "$lib" "$fixture/scripts"
+mkdir -p "$lib" "$fixture/scripts" "$lib/../share"
 cp scripts/engine.sh "$fixture/scripts/"
+cp profile.sha256 "$fixture/"
+cp profile.sha256 "$lib/../share/"
 printf 'fixture\n' > "$fixture/engine.lock"
 unset ENGINE_TARGET
 archive=$lib/libghostty-engine.a
@@ -35,3 +37,13 @@ expect_rejection() {
 expect_rejection
 zig ar d "$archive" ext.o compiler_rt.o
 expect_rejection
+zig ar r "$archive" "$fixture/compiler_rt.o"
+
+# A stale manifest must force revalidation before a cache hit. Keep the
+# rebuild offline and make a successful fetch impossible.
+printf 'stale\n' >"$lib/../share/profile.sha256"
+if GHOSTTY_REPO="$PWD/$fixture/missing" sh "$fixture/scripts/engine.sh" >"$fixture/log" 2>&1; then
+    echo "archive with stale profile was reused" >&2
+    exit 1
+fi
+test -d "$fixture/.work/ghostty/.git"

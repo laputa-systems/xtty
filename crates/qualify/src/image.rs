@@ -21,7 +21,6 @@ impl Image {
         (pixels.len() == width * height).then(|| Self { width, height, pixels: pixels.to_vec() })
     }
 
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code, reason = "only the probe looks for a color"))]
     pub fn contains(&self, color: [u8; 3]) -> bool {
         self.pixels.contains(&color)
     }

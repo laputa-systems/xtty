@@ -45,11 +45,13 @@ fn decorations() -> String {
     out
 }
 
-/// A 16 by 16 pixel image, which the owner's profile refuses, and text.
-fn image() -> String {
-    // Every pixel is the bytes 0, 0xff, 0: AP8A in base64.
-    format!("\x1b[3;3H\x1b_Ga=T,f=24,s=16,v=16,c=8,r=4,C=1;{}\x1b\\over it", "AP8A".repeat(256))
+/// Every pixel is green (AP8A). A short upload must draw no image.
+fn image(pixels: usize) -> String {
+    format!("\x1b[3;3H\x1b_Ga=T,q=2,f=24,s=16,v=16,c=8,r=4,C=1;{}\x1b\\over it", "AP8A".repeat(pixels))
 }
+
+/// A single green RGB pixel in a stored DEFLATE block.
+const GREEN_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AAD/AAICAQBBFd1CAAAAAElFTkSuQmCC";
 
 /// These draw nothing that depends on a font the system has, except the last.
 pub fn scenes(size: &Size) -> Vec<Scene> {
@@ -82,7 +84,9 @@ pub fn scenes(size: &Size) -> Vec<Scene> {
         ("bar-cursor", cursor(6)),
         ("no-cursor", cursor(2) + "\x1b[?25l"),
         ("palette-change", "\x1b]4;1;rgb:00/80/ff\x1b\\\x1b]10;#ffcc00\x1b\\\x1b]11;#202040\x1b\\default \x1b[31mone".to_owned()),
-        ("refused-image", image()),
+        ("refused-image", image(255)),
+        ("kitty-rgb", image(256)),
+        ("kitty-png", format!("\x1b[3;3H\x1b_Ga=T,q=2,f=100,c=8,r=4,C=1;{GREEN_PNG}\x1b\\over it")),
         (
             "outside-the-font",
             styled("\u{4f60}\u{597d} \u{ff21} \u{1f600} \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{1f1fa}\u{1f1f8} \u{2764}\u{fe0f} \u{627}\u{644} \u{915}\u{94d}\u{937} \u{f120} end"),

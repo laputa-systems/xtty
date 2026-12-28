@@ -235,6 +235,10 @@ impl Keyboard {
         self.down.clear();
     }
 
+    pub fn cancel_repeat(&mut self) {
+        self.held = None;
+    }
+
     pub fn next_repeat(&self) -> Option<Instant> {
         self.held.as_ref().map(|held| held.next)
     }
