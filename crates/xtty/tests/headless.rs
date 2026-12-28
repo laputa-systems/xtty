@@ -37,7 +37,7 @@ fn a_command_or_the_login_shell_draws_a_frame() {
 
     let green = count(&capture(&output, &[], &shell), [10, 200, 30]);
     let script = r#"[ "$TERM" = xterm-256color ] && printf '\033[48;2;30;10;200m    \033[0m'"#;
-    let blue = count(&capture(&output, &["/bin/sh", "-c", script], &shell), [30, 10, 200]);
+    let blue = count(&capture(&output, &["--", "/bin/sh", "-c", script], &shell), [30, 10, 200]);
     fs::remove_dir_all(&directory).unwrap();
     assert!(green > 0);
     assert_eq!(green, blue);
