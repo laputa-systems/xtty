@@ -1,7 +1,10 @@
 //! Drives the real engine: PTY child, terminal, renderer and pixels.
 //! One test function, because a process holds at most one engine.
 
-use std::path::Path;
+use std::io::{Read, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -44,6 +47,32 @@ impl Host {
 
 fn count(pixels: &[u8], rgb: [u8; 3]) -> usize {
     pixels.chunks_exact(4).filter(|p| p[..3] == rgb).count()
+}
+
+fn check_mute_server() -> PathBuf {
+    let id = std::process::Command::new("id").arg("-u").output().unwrap();
+    assert!(id.status.success());
+    let uid: u32 = std::str::from_utf8(&id.stdout).unwrap().trim().parse().unwrap();
+    let endpoint = PathBuf::from(format!("/tmp/ghostty-mute-{uid}/{}.sock", std::process::id()));
+    // GMU1 uses one connection per command. Only address this test process.
+    for (request, reply) in [
+        (b"GMU1\x00", b"GMU10"),
+        (b"GMU1\x02", b"GMU11"),
+        (b"GMU1\x02", b"GMU11"),
+        (b"GMU1\x00", b"GMU11"),
+        (b"GMU1\x01", b"GMU10"),
+        (b"GMU1\x03", b"GMU10"),
+    ] {
+        let mut stream = UnixStream::connect(&endpoint).unwrap();
+        stream.set_read_timeout(Some(DEADLINE)).unwrap();
+        stream.set_write_timeout(Some(DEADLINE)).unwrap();
+        stream.write_all(request).unwrap();
+        stream.shutdown(Shutdown::Write).unwrap();
+        let mut bytes = Vec::new();
+        stream.take(6).read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, reply);
+    }
+    endpoint
 }
 
 #[test]
@@ -117,7 +146,9 @@ fn surface_runs_a_child_and_renders_it() {
         state.child_exited
             && count(pixels, [30, 10, 200]) == state.cell_width as usize * state.cell_height as usize
     });
+    let endpoint = check_mute_server();
     drop(host);
+    assert!(!endpoint.try_exists().unwrap());
 
     // The engine must actually draw the uploaded RGB pixel. A successful
     // reply alone cannot distinguish a renderer that ignored its placement.
