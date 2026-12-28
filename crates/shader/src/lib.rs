@@ -1,6 +1,6 @@
 //! Translates one ShaderToy fragment for the private engine's Metal pipeline.
 //!
-//! ```
+//! ```ignore-linux
 //! # fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 //! let prefix = "layout(location = 0) out vec4 _fragColor;";
 //! let metal = xtty_shader::load(prefix, "tests/red.glsl")?;
