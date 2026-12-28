@@ -30,6 +30,8 @@ Crabc remains blocked on a qualified sysroot for both targets. At Ghostty `547a0
 
 ## Pinned starting inputs
 
+On native Alpine aarch64 or x86_64 with the pinned toolchain, GCC and binutils, use `make build-linux` for the release candidate. The executable and link map are in `target/release` or the Cargo target directory. Plain Cargo builds on aarch64 select a fixed load address even with position-independent Rust code. The build target gives GCC the pinned Rust musl directory and requests static PIE. It checks the startup objects and runtime archives in the map, requires PIE, RELRO, immediate binding and a non-executable stack and rejects an interpreter, dynamic dependencies or text relocations. Remove the startup override when the pinned compiler selects the correct musl objects itself. This is still a musl qualification build.
+
 `profile.sha256` fixes the font, sound pack, palette, GLSL and pretranslated Metal inputs for both candidates. From the Ghostty checkout at `engine.lock`, run `sha256sum -c /path/to/xtty/profile.sha256`. Fresh builds verify these files before compiling. A changed or missing manifest in the engine cache forces a rebuild. Compare changed assets with the personal files and repeat the frame and audio checks before updating the hashes.
 
 These are source revisions inspected or resolved at planning time, not claims of qualified binaries. Keep them immutable for comparison; lock exact toolchain, SDK, packages and hashes in the executable build manifest. Upgrade inputs only through explicit differential qualification.
