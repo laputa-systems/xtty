@@ -9,6 +9,7 @@ cd "$root"
 revision=$(cat engine.lock)
 prefix=$PWD/.work/engine/$revision${ENGINE_TARGET:+-$ENGINE_TARGET}
 source=$PWD/.work/ghostty
+profile=$PWD/profile.sha256
 
 check_engine_archive() {
     members=$(zig ar t "$1") || return 1
@@ -25,7 +26,9 @@ check_engine_archive() {
 
 if [ -f "$prefix/lib/libghostty-engine.a" ]; then
     check_engine_archive "$prefix/lib/libghostty-engine.a"
-    exit 0
+    if cmp -s "$profile" "$prefix/share/profile.sha256"; then
+        exit 0
+    fi
 fi
 
 # An interrupted install must not look like a finished one.
@@ -39,9 +42,11 @@ mkdir -p .work
 git -C "$source" fetch -q --depth 1 "${GHOSTTY_REPO:-https://github.com/joshuarli/ghostty}" "$revision"
 git -C "$source" checkout -q --detach "$revision"
 cd "$source"
+sha256sum -c "$profile"
 zig build -Dapp-runtime=host \
 	${ENGINE_TARGET:+"-Dtarget=$ENGINE_TARGET" -Dcpu=baseline} \
 	-Doptimize="${ENGINE_OPTIMIZE:-ReleaseSafe}" --prefix "$staging"
 check_engine_archive "$staging/lib/libghostty-engine.a"
+cp "$profile" "$staging/share/profile.sha256"
 rm -rf "$prefix"
 mv "$staging" "$prefix"

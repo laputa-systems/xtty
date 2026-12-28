@@ -28,6 +28,8 @@ Crabc remains blocked on a qualified sysroot for both targets. At Ghostty `547a0
 
 ## Pinned starting inputs
 
+`profile.sha256` fixes the font, sound pack, palette, GLSL and pretranslated Metal inputs for both candidates. From the Ghostty checkout at `engine.lock`, run `sha256sum -c /path/to/xtty/profile.sha256`. Fresh builds verify these files before compiling. A changed or missing manifest in the engine cache forces a rebuild. Compare changed assets with the personal files and repeat the frame and audio checks before updating the hashes.
+
 These are source revisions inspected or resolved at planning time, not claims of qualified binaries. Keep them immutable for comparison; lock exact toolchain, SDK, packages and hashes in the executable build manifest. Upgrade inputs only through explicit differential qualification.
 
 | Input | Revision | Purpose |
