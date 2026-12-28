@@ -30,13 +30,23 @@ FILENAME == "-" {
 }
 
 # Each live input section has an object or archive(member) before :(.section).
-/:\(/ {
-    input = $5
-    if (!sub(/:\(.*/, "", input)) {
-        reject("unrecognized input row " $0)
-        next
+FILENAME == trace || /:\(/ {
+    if (FILENAME == trace) {
+        input = $0
+        if (index(input, out "/build/xtty/") == 1 && input ~ /\/out\/rustc[a-zA-Z0-9]+\/symbols\.o$/) {
+            symbols++
+            next
+        }
+        if (traced[input]++) reject("duplicate linker input " input)
+    } else {
+        input = $5
+        if (!sub(/:\(.*/, "", input)) {
+            reject("unrecognized input row " $0)
+            next
+        }
+        if (input == "<internal>" || seen[input]++) next
+        if (owned && !(input in traced)) reject("live object absent from trace " input)
     }
-    if (input == "<internal>" || seen[input]++) next
     file = input
     sub(/\(.*/, "", file)
     member = substr(input, length(file) + 2)
@@ -45,19 +55,26 @@ FILENAME == "-" {
         name = substr(file, length(sys) + 2)
         if (name ~ /^(rcrt1|crti|crtn)\.o$/ && member == "") kind = name
         else if (name == "libc.a" && member ~ /^c\.(c|crabc_core-[a-f0-9]+\.crabc_core)\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o(\.rcgu\.o)?$/) kind = "crabc"
-        else if (name == "libc.a" && member == "mimalloc-v3.5.0-static.o") kind = "mimalloc"
-        else if (name == "libunwind.a" && member ~ /^[a-f0-9]+-(UnwindRegistersRestore|UnwindRegistersSave|UnwindLevel1-gcc-ext|UnwindLevel1|libunwind)\.o$/) kind = "unwind"
+        else if (owned && name == "libc.a" && member ~ /^c\.core-[a-f0-9]+\.core\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "crabc"
+        else if (owned && name == "libc.a" && member ~ /^c\.crabc_allocator-[a-f0-9]+\.crabc_allocator\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "allocator"
+        else if (!owned && name == "libc.a" && member == "mimalloc-v3.5.0-static.o") kind = "mimalloc"
+        else if (!owned && name == "libunwind.a" && member ~ /^[a-f0-9]+-(UnwindRegistersRestore|UnwindRegistersSave|UnwindLevel1-gcc-ext|UnwindLevel1|libunwind)\.o$/) kind = "unwind"
         else kind = ""
     } else if (index(file, out "/") == 1 && file ~ /\/xtty\..*\.rcgu\.o$/ && member == "") {
         kind = "xtty"
     } else if (index(file, out "/") == 1 && file ~ /\/libxtty_engine-[a-f0-9]+\.rlib$/ && member ~ /(^|\/)(ghostty_zcu|compiler_rt)\.o$/) {
         kind = member
         sub(/^.*\//, "", kind)
+    } else if (owned && file ~ /\/lib(unwind|panic_unwind)-/) {
+        kind = ""
+    } else if (owned && index(file, out "/") == 1 && file ~ /\.rlib$/ && member ~ /-cgu\.[0-9]+\.rcgu\.asm\.o$/) {
+        kind = "forge-asm"
     } else if (file ~ /\.rlib$/ && member ~ /\.rcgu\.o$/ && (index(file, out "/") == 1 || index(file, lib "/") == 1)) {
         kind = "rust"
     } else kind = ""
 
     if (kind == "") reject("unexpected object " input)
+    if (FILENAME == trace) next
     if (kind == "unwind") {
         sub(/^[a-f0-9]+-/, "", member)
         if (unwind[member]++) reject("duplicate unwind member " member)
@@ -67,11 +84,12 @@ FILENAME == "-" {
 }
 
 END {
+    if (owned && symbols != 1) reject("missing or repeated linker metadata")
     if (!machine || !dynsym || !relocations || relocations != expected_count) reject("missing or mismatched ELF evidence")
     if (!counts["xtty"] || !counts["rust"] || !counts["crabc"] ||
         counts["rcrt1.o"] != 1 || counts["crti.o"] != 1 || counts["crtn.o"] != 1 ||
         counts["ghostty_zcu.o"] != 1 || counts["compiler_rt.o"] != 1 ||
-        counts["mimalloc"] != 1 || counts["unwind"] != 5)
+        (owned ? !counts["allocator"] : counts["mimalloc"] != 1 || counts["unwind"] != 5))
         reject("incomplete or changed runtime inputs")
     exit failed
 }

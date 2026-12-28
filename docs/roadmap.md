@@ -22,6 +22,39 @@ the terminal's negotiated interleaved writes. Keep one engine playback path
 and no mandatory service. Compare negotiation, underrun recovery and mute
 on hardware before any replacement.
 
+### Owned Linux qualification
+
+The opt-in arm64 build uses [Crabc](https://github.com/joshuarli/crabc/tree/b09f20a02c1750e933e88a757767056d947ccd97/crabc-allocator)
+and [Forge](https://github.com/laputa-systems/forge/tree/fc4b875da48a8196a74dbafa32cd00465631c576/scripts/linux).
+The Rust allocator is static-only. Immediate abort skips panic hooks and
+backtraces. The shipped Crabc reference tested by `make test-crabc` still
+uses C mimalloc and libunwind. Keep the ordinary musl build as the comparator.
+
+1. In the pinned native Crabc arm64 image follow the allocator README and run
+   `python3 -B crabc-allocator/check_static.py --output .work/aarch64/sysroot`.
+   Supply the directory **containing** that sysroot as `CRABC`.
+2. Export absolute paths `FORGE` (checkout), `PLUGIN` (matching backend),
+   `CRABC`, `FORGE_SYSROOT` (fresh directory), `TARGET=aarch64-unknown-linux-musl`
+   and `FORGE_TOOLCHAIN=nightly-2026-11-09`. In Forge run
+   `scripts/forge-sysroot.sh "$FORGE_SYSROOT" crabc-abort` with rust-src and
+   llvm-tools installed. Run its probe on the target.
+3. From XTTY run `sh scripts/build-forge.sh target/forge` with an existing
+   `target` and a fresh `forge` child. Preserve the build and codegen logs,
+   sysroot, engine pin, map, linker trace, object inventory and digests.
+   For cross builds transfer `xtty`, `xtty.map`, `xtty.trace`, `xtty.inputs`,
+   `xtty.roots` and `xtty.sha256` into the target's `target/forge`.
+4. In native Alpine with the Sway test dependencies run `make build-linux`
+   then `sh scripts/test-crabc.sh --forge`. The test checks the exact binary
+   before and after PTY signal, reference frame, headless and Sway tests.
+   It also rejects an injected discarded C allocator. Four-terminal comparisons
+   use the separate still-frame build, which disables animation and audio.
+
+Two Darwin cross builds produced identical arm64 executables. Of 374 linker
+inputs, 271 contributed live sections, including 41 allocator objects, 4
+Forge assembly objects and the 2 expected Zig engine objects. No C allocator
+or unwinder was linked. Native compiler builds, x86-64 ownership, physical
+audio and display, and longer lifecycle testing remain open.
+
 ### Terminal status
 
 State: active, Tier 2 candidate. The Rust → Zig → framebuffer path works on macOS arm64: `xtty --headless OUT.ppm COMMAND...` runs a command in a PTY through Ghostty's full surface and writes the rendered frame. `xtty [COMMAND...]` opens a native AppKit window over the same engine, written in Rust. On static musl Linux it opens a native Wayland window, also written in Rust. Owner direction 2026-12-26: develop XTTY and the subtractive Ghostty fork concurrently under one coordinator. XTTY owns the additive Rust application and the implementation-independent qualification lab. [Ghostty's roadmap](https://github.com/joshuarli/ghostty/blob/main/docs/roadmap.md) owns the subtractive DB campaign. Neither candidate is the production winner yet.
@@ -44,7 +77,7 @@ The engine at `547a08170` uses Zig for Linux glyphs, PNG decoding, mute transpor
 
 The earlier pin `e9008ff8e` introduced the obsolete GTK and cgroup setting diagnostics, Wayland paste confirmation and the faster PNG predictor and RGBA copy. The XTTY Wayland window cancels key repeat on paste. A second request must match the refused text within five seconds and keyboard focus loss clears the prompt.
 
-On macOS, Ghostty `1a20e34bc` supplies ABI 7 and the ShaderToy bindings. Windows default to the pretranslated CRT. Run `xtty --shader invert.glsl --headless frame.ppm ls` to capture another effect or omit `--headless frame.ppm` for a window. Put `--shader-animation false|true|always` first for redraws on damage, while focused, or continuously. Captures default to false and windows to true.
+The standalone `xtty-shader` crate at `32c2cfb` supplies Naga translation to XTTY and Ghostty AppKit. On macOS, Ghostty `1a20e34bc` supplies ABI 7 and the ShaderToy bindings. Windows default to the pretranslated CRT. Run `xtty --shader invert.glsl --headless frame.ppm ls` to capture another effect or omit `--headless frame.ppm` for a window. Put `--shader-animation false|true|always` first for redraws on damage, while focused, or continuously. Captures default to false and windows to true.
 
 Supply one trusted UTF-8 fragment up to 4 MiB defining `void mainImage(out vec4 color, in vec2 position)` without a version directive. The Rust translator uses gfx-rs/wgpu Naga 30.0.2 (MIT or Apache-2.0) with only GLSL input and Metal output enabled, including pp-rs 0.2.1 (BSD-3-Clause). It accepts the Naga GLSL subset with the engine's globals and `iChannel0`. Put helpers before callers. Parse and validation errors include the path. Metal pipeline failure stops the session. Test with `make engine test` and `cargo test --release --locked --workspace`. Inversion matched the legacy Metal path exactly and CRT differed by at most one channel level on the two test sizes. Wider user-shader coverage is still open.
 
