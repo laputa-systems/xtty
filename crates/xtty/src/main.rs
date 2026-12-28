@@ -98,7 +98,10 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let features = Features {
         animation: animation.unwrap_or(features.animation),
         effect: match shader {
-            Some(path) => shader::load(path).map_err(|err| format!("{path}: {err}"))?,
+            Some(path) => xtty_engine::Effect::Metal(
+                xtty_shader::load(xtty_engine::SHADER_PREFIX, path)
+                    .map_err(|err| format!("{path}: {err}"))?,
+            ),
             None => features.effect,
         },
         ..features

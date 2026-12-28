@@ -9,7 +9,7 @@ publish.workspace = true
 xtty-engine.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-naga = { version = "=30.0.2", default-features = false, features = ["glsl-in", "msl-out"] }
+xtty-shader.workspace = true
 block2 = "0.6"
 dispatch2 = { version = "0.3", default-features = false, features = ["std"] }
 objc2 = "0.6"

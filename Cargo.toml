@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/xtty", "crates/qualify"]
+members = ["crates/engine", "crates/shader", "crates/xtty", "crates/qualify"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,3 +10,4 @@ publish = false
 
 [workspace.dependencies]
 xtty-engine = { path = "crates/engine" }
+xtty-shader = { path = "crates/shader" }
