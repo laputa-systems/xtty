@@ -738,7 +738,6 @@ dependencies = [
  "dispatch2",
  "kbvm",
  "laputa-rustix",
- "naga",
  "objc2",
  "objc2-app-kit",
  "objc2-core-graphics",
@@ -749,11 +748,19 @@ dependencies = [
  "wayland-protocols",
  "wayland-server",
  "xtty-engine",
+ "xtty-shader",
 ]
 
 [[package]]
 name = "xtty-engine"
 version = "0.1.0"
+
+[[package]]
+name = "xtty-shader"
+version = "0.1.0"
+dependencies = [
+ "naga",
+]
 
 [[package]]
 name = "zerocopy"
