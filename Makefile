@@ -10,6 +10,7 @@ lint: engine
 	CARGO_BUILD_WARNINGS=deny cargo check --locked --workspace --all-targets
 
 test: engine
+	sh scripts/test-archive.sh
 	cargo test --locked --workspace
 
 test-linux:

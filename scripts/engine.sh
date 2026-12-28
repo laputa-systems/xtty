@@ -9,7 +9,24 @@ cd "$root"
 revision=$(cat engine.lock)
 prefix=$PWD/.work/engine/$revision${ENGINE_TARGET:+-$ENGINE_TARGET}
 source=$PWD/.work/ghostty
-[ ! -f "$prefix/lib/libghostty-engine.a" ] || exit 0
+
+check_engine_archive() {
+    members=$(zig ar t "$1") || return 1
+    # Linux members include the build cache path. Darwin stores basenames.
+    if ! printf '%s\n' "$members" | awk -F/ '
+        $NF == "ghostty_zcu.o" { engine++ }
+        $NF == "compiler_rt.o" { runtime++ }
+        END { exit !(NR == 2 && engine == 1 && runtime == 1) }
+    '; then
+        printf 'engine.sh: expected only ghostty_zcu.o and compiler_rt.o in %s, got\n%s\n' "$1" "$members" >&2
+        return 1
+    fi
+}
+
+if [ -f "$prefix/lib/libghostty-engine.a" ]; then
+    check_engine_archive "$prefix/lib/libghostty-engine.a"
+    exit 0
+fi
 
 # An interrupted install must not look like a finished one.
 staging=$prefix.partial
@@ -25,5 +42,6 @@ cd "$source"
 zig build -Dapp-runtime=host \
 	${ENGINE_TARGET:+"-Dtarget=$ENGINE_TARGET" -Dcpu=baseline} \
 	-Doptimize="${ENGINE_OPTIMIZE:-ReleaseSafe}" --prefix "$staging"
+check_engine_archive "$staging/lib/libghostty-engine.a"
 rm -rf "$prefix"
 mv "$staging" "$prefix"
