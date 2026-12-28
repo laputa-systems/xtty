@@ -10,7 +10,13 @@ cp /usr/bin/sway /usr/local/bin/sway
 mkdir -p /usr/share/fonts/glasstty /root/.config/ghostty/themes
 cp "$(dirname "$ORACLE")/assets/GlassTTY-Soft.ttf" /usr/share/fonts/glasstty/
 cp "$(dirname "$ORACLE")/assets/Black Phosphor" /root/.config/ghostty/themes/
-cargo build -q --locked --package xtty --bins --examples --package qualify
+cargo build -q --locked --package qualify
+sh scripts/build-linux.sh
+forge=
+if [ -d /forge ]; then
+	forge=forge
+	(cd /forge && sha256sum -c xtty.sha256)
+fi
 
 XDG_RUNTIME_DIR=$(mktemp -d)
 export XDG_RUNTIME_DIR
@@ -44,9 +50,13 @@ observe() {
 }
 observe oracle "$ORACLE" --image-storage-limit=320000000 -e
 observe ghostty "$GHOSTTY" -e
-observe xtty /target/debug/examples/still
+observe xtty /target/release/xtty --still
+if [ "$forge" ]; then
+	observe forge /forge/xtty --still
+	(cd /forge && sha256sum -c xtty.sha256)
+fi
 observe foot foot
-if ! /target/debug/qualify judge oracle foot ghostty xtty; then
+if ! /target/debug/qualify judge oracle foot ghostty xtty $forge; then
 	cp -R ./*.frames /output/
 	exit 1
 fi

@@ -25,17 +25,4 @@ for object in rcrt1.o crti.o crtbeginS.o libc.a libunwind.a crtendS.o crtn.o; do
         exit 1
     fi
 done
-headers=$(readelf -hlWd "$out/xtty")
-if ! printf '%s\n' "$headers" | awk '
-    /INTERP|NEEDED|TEXTREL/ { bad=1 }
-    /Type:.*DYN/ { dyn=1 }
-    /GNU_STACK.* RW / { stack=1 }
-    /GNU_RELRO/ { relro=1 }
-    /FLAGS.*NOW/ { now=1 }
-    /FLAGS_1.*PIE/ { pie=1 }
-    END { exit bad || !dyn || !stack || !relro || !now || !pie }
-'; then
-    echo "build-linux: expected a static PIE with a non-executable stack, RELRO and immediate binding" >&2
-    exit 1
-fi
-"$out/xtty" --version
+sh scripts/check-pie.sh "$out/xtty"

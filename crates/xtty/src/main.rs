@@ -12,10 +12,12 @@ mod shader;
 const USAGE: &str = "usage: xtty [--] [COMMAND [ARG...]]
        xtty --version
        xtty --terminfo
-       xtty --headless OUT.ppm [COMMAND [ARG...]]
+       xtty --still [--] [COMMAND [ARG...]]
+       xtty --headless OUT.ppm [--] [COMMAND [ARG...]]
 
 Runs COMMAND, or your login shell, in a terminal window. With
 --headless, waits for it to exit and writes its last frame to OUT.ppm instead.
+--still opens the window without sound or the screen effect.
 --terminfo prints the terminal description; install it with
 `xtty --terminfo | tic -x -`.";
 
@@ -39,7 +41,7 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             #[cfg(target_os = "macos")]
             println!(
-                "\nUse {} before COMMAND or --headless.\n\
+                "\nUse {} before COMMAND, --still or --headless.\n\
                  Supply a ShaderToy mainImage fragment in a UTF-8 file up to 4 MiB.\n\
                  Animation defaults to focused windows (true) and static captures (false).\n\
                  Use always to keep animating in the background.\n\
@@ -72,7 +74,7 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let (args, animation) = match args {
         [shader::ANIMATION, mode, rest @ ..] => {
             let Some((_, animation)) = shader::MODES.into_iter().find(|(name, _)| name == mode) else {
-                eprintln!("xtty: expected {} before COMMAND or --headless", shader::usage());
+                eprintln!("xtty: expected {} before COMMAND, --still or --headless", shader::usage());
                 return Ok(ExitCode::from(2));
             };
             (rest, Some(animation))
@@ -84,21 +86,27 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
         [shader::FILE, path, rest @ ..] => (rest, Some(*path)),
         _ => (args, None),
     };
-    let (command, output) = match args {
-        ["--headless", output, command @ ..] => (command, Some(output)),
-        ["--", command @ ..] if !command.is_empty() => (command, None),
+    let (args, output, features) = match args {
+        ["--headless", output, rest @ ..] => (rest, Some(output), Features::NONE),
+        ["--still", rest @ ..] => (rest, None, Features::NONE),
+        _ => (args, None, Features::ALL),
+    };
+    let command = match args {
+        ["--", command @ ..] if !command.is_empty() => command,
         [first, ..] if first.starts_with('-') => {
             eprintln!("xtty: cannot use {first} this way; see xtty --help");
             return Ok(ExitCode::from(2));
         }
-        command => (command, None),
+        command => command,
     };
-    let features = if output.is_some() { Features::NONE } else { Features::ALL };
     #[cfg(target_os = "macos")]
     let features = Features {
         animation: animation.unwrap_or(features.animation),
         effect: match shader {
-            Some(path) => shader::load(path).map_err(|err| format!("{path}: {err}"))?,
+            Some(path) => xtty_engine::Effect::Metal(
+                xtty_shader::load(xtty_engine::SHADER_PREFIX, path)
+                    .map_err(|err| format!("{path}: {err}"))?,
+            ),
             None => features.effect,
         },
         ..features

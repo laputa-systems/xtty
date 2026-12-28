@@ -9,7 +9,7 @@ publish.workspace = true
 xtty-engine.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-naga = { version = "=30.0.2", default-features = false, features = ["glsl-in", "msl-out"] }
+xtty-shader.workspace = true
 block2 = "0.6"
 dispatch2 = { version = "0.3", default-features = false, features = ["std"] }
 objc2 = "0.6"
@@ -20,7 +20,8 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = ["st
 
 [target.'cfg(target_os = "linux")'.dependencies]
 kbvm = { git = "https://github.com/laputa-systems/kbvm", rev = "c21a0508a6505639ec0d46e6f21a60de2d83e2e4" }
-rustix = { version = "1.1", features = ["event", "fs", "pipe"] }
+rustix = { package = "laputa-rustix", version = "1.1", registry = "mycrates", features = ["event", "pipe"] }
+wayland-client-core = { git = "https://github.com/laputa-systems/tinyland", rev = "2a9c49e9a92e0aadd40fa31b7129ae23cb7cb62c" }
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 

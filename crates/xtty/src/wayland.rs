@@ -5,13 +5,10 @@ use std::error::Error as StdError;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::fs::FileExt;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
-use rustix::fs::{MemfdFlags, memfd_create};
 use rustix::pipe::{PipeFlags, pipe_with};
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
@@ -20,6 +17,7 @@ use wayland_client::protocol::{
     wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop, event_created_child};
+use wayland_client_core::{Release, ShmBuffer};
 use wayland_protocols::wp::cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1};
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
 use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
@@ -101,38 +99,11 @@ impl Stale {
 }
 
 struct Buffer {
-    size: (u32, u32),
-    memory: File,
-    buffer: wl_buffer::WlBuffer,
-    /// Whether the compositor has given the buffer back.
-    free: Arc<AtomicBool>,
+    storage: ShmBuffer,
     stale: Stale,
 }
 
 impl Buffer {
-    fn new(
-        shm: &wl_shm::WlShm,
-        size: (u32, u32),
-        format: wl_shm::Format,
-        handle: &QueueHandle<Window>,
-    ) -> Result<Self, Failure> {
-        let too_large = || io::Error::other("the window is too large");
-        let stride = size.0.checked_mul(4).ok_or_else(too_large)?;
-        let bytes = stride.checked_mul(size.1).and_then(|bytes| i32::try_from(bytes).ok()).ok_or_else(too_large)?;
-        let memory = File::from(memfd_create("xtty-frame", MemfdFlags::CLOEXEC)?);
-        memory.set_len(bytes as u64)?;
-        let pool = shm.create_pool(memory.as_fd(), bytes, handle, ());
-        let free = Arc::new(AtomicBool::new(true));
-        let buffer =
-            pool.create_buffer(0, size.0 as i32, size.1 as i32, stride as i32, format, handle, Arc::clone(&free));
-        pool.destroy();
-        Ok(Self { size, memory, buffer, free, stale: Stale::All })
-    }
-
-    fn is_free(&self) -> bool {
-        self.free.load(Ordering::Relaxed)
-    }
-
     fn draw(&mut self, frame: &Frame<'_>, swap_red_and_blue: bool) -> io::Result<()> {
         let whole = [Rect { x: 0, y: 0, width: frame.width, height: frame.height }];
         let parts = match &self.stale {
@@ -155,20 +126,14 @@ impl Buffer {
                 let pixels = &frame.pixels[start..start + length];
                 if swap_red_and_blue {
                     let swapped: Vec<u8> = pixels.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
-                    self.memory.write_all_at(&swapped, start as u64)?;
+                    self.storage.write_all_at(&swapped, start as u64)?;
                 } else {
-                    self.memory.write_all_at(pixels, start as u64)?;
+                    self.storage.write_all_at(pixels, start as u64)?;
                 }
             }
         }
         self.stale = Stale::Parts(Vec::new());
         Ok(())
-    }
-}
-
-impl Drop for Buffer {
-    fn drop(&mut self) {
-        self.buffer.destroy();
     }
 }
 
@@ -472,8 +437,8 @@ impl Window {
         let size = (geometry.width, geometry.height);
         // Destroying a buffer that the compositor still reads would leave its
         // contents undefined.
-        self.buffers.retain(|buffer| buffer.size == size || !buffer.is_free());
-        let free = self.buffers.iter().position(Buffer::is_free);
+        self.buffers.retain(|buffer| buffer.storage.size() == size || !buffer.storage.is_free());
+        let free = self.buffers.iter().position(|buffer| buffer.storage.is_free());
         if free.is_none() && self.buffers.len() == MAX_BUFFERS {
             return Ok(());
         }
@@ -492,19 +457,18 @@ impl Window {
             Some(index) => index,
             None => {
                 let format = if self.has_abgr { wl_shm::Format::Abgr8888 } else { wl_shm::Format::Argb8888 };
-                self.buffers.push(Buffer::new(&self.shm, size, format, handle)?);
+                let storage = ShmBuffer::new(&self.shm, size, format, handle)?;
+                self.buffers.push(Buffer { storage, stale: Stale::All });
                 self.buffers.len() - 1
             }
         };
         let buffer = &mut self.buffers[index];
         buffer.draw(&frame, !self.has_abgr)?;
-        buffer.free.store(false, Ordering::Relaxed);
-
         let whole = [Rect { x: 0, y: 0, width: size.0, height: size.1 }];
-        for rect in damage.unwrap_or(&whole) {
-            self.surface.damage_buffer(rect.x as i32, rect.y as i32, rect.width as i32, rect.height as i32);
-        }
-        self.surface.attach(Some(&buffer.buffer), 0, 0);
+        buffer.storage.attach(
+            &self.surface,
+            damage.unwrap_or(&whole).iter().map(|r| (r.x, r.y, r.width, r.height)),
+        )?;
         if let Some(viewport) = &self.viewport {
             viewport.set_destination(self.size.0 as i32, self.size.1 as i32);
         } else {
@@ -784,20 +748,7 @@ on!(wl_callback::WlCallback, |window, _callback, _handle, event| {
     }
 });
 
-impl Dispatch<wl_buffer::WlBuffer, Arc<AtomicBool>> for Window {
-    fn event(
-        _: &mut Self,
-        _: &wl_buffer::WlBuffer,
-        event: wl_buffer::Event,
-        free: &Arc<AtomicBool>,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_buffer::Event::Release = event {
-            free.store(true, Ordering::Relaxed);
-        }
-    }
-}
+wayland_client::delegate_dispatch!(Window: [wl_buffer::WlBuffer: Release] => ShmBuffer);
 
 on!(wl_seat::WlSeat, |window, seat, handle, event| {
     let wl_seat::Event::Capabilities { capabilities: WEnum::Value(capabilities) } = event else { return };

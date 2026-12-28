@@ -211,6 +211,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "laputa-rustix"
+version = "1.1.7"
+source = "sparse+https://crates.17166969.xyz/current/registry/"
+checksum = "dace3c14e2e7edfedb353b425aa38b84b9f9dff536f2e450d07b31ed239afa2e"
+dependencies = [
+ "bitflags",
+ "errno",
+ "libc",
+ "linux-raw-sys",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -607,6 +619,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wayland-client-core"
+version = "0.1.0"
+source = "git+https://github.com/laputa-systems/tinyland?rev=2a9c49e9a92e0aadd40fa31b7129ae23cb7cb62c#2a9c49e9a92e0aadd40fa31b7129ae23cb7cb62c"
+dependencies = [
+ "kbvm",
+ "laputa-rustix",
+ "wayland-client",
+]
+
+[[package]]
 name = "wayland-protocols"
 version = "0.32.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -715,22 +737,30 @@ dependencies = [
  "block2",
  "dispatch2",
  "kbvm",
- "naga",
+ "laputa-rustix",
  "objc2",
  "objc2-app-kit",
  "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
- "rustix",
  "wayland-client",
+ "wayland-client-core",
  "wayland-protocols",
  "wayland-server",
  "xtty-engine",
+ "xtty-shader",
 ]
 
 [[package]]
 name = "xtty-engine"
 version = "0.1.0"
+
+[[package]]
+name = "xtty-shader"
+version = "0.1.0"
+dependencies = [
+ "naga",
+]
 
 [[package]]
 name = "zerocopy"
