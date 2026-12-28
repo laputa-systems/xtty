@@ -703,6 +703,7 @@ pub fn open(
     window.setTitle(ns_string!("XTTY"));
 
     let pending = Arc::new(AtomicBool::new(false));
+    let sound = features.sound;
     let mut engine = Engine::with_layer(geometry(INITIAL_SIZE, window.backingScaleFactor()), command, crate::terminfo().as_deref(), features, move || {
         if pending.swap(true, Ordering::AcqRel) {
             return;
@@ -727,8 +728,7 @@ pub fn open(
         marked: RefCell::default(),
         committed: RefCell::default(),
         pointer: Cell::new(Pointer::Text),
-        bell: features
-            .sound
+        bell: sound
             .then(|| NSSound::initWithContentsOfFile_byReference(NSSound::alloc(), ns_string!(BELL), true))
             .flatten(),
         bells: Cell::new(0),
@@ -767,11 +767,11 @@ pub fn open(
 }
 
 /// Shows `command` in a window until it exits or the user closes it.
-pub fn run(mtm: MainThreadMarker, command: &[&str]) -> Result<(), Error> {
+pub fn run(mtm: MainThreadMarker, command: &[&str], features: Features) -> Result<(), Error> {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     app.setMainMenu(Some(&menu(mtm)));
-    let (window, view) = open(mtm, command, Features::ALL, NSPasteboard::generalPasteboard())?;
+    let (window, view) = open(mtm, command, features, NSPasteboard::generalPasteboard())?;
     let listener = view.clone();
     let listen = RcBlock::new(move |event: NonNull<NSEvent>| {
         // SAFETY: AppKit passes a live event and keeps it for the call.

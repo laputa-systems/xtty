@@ -42,3 +42,54 @@ fn a_command_or_the_login_shell_draws_a_frame() {
     assert!(green > 0);
     assert_eq!(green, blue);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn runtime_shader_changes_metal_pixels_and_reports_invalid_glsl() {
+    let dir = env::temp_dir().join(format!("xtty-shader-{}", process::id()));
+    fs::create_dir(&dir).unwrap();
+    let shader = dir.join("input.glsl");
+    let frame = dir.join("output.ppm");
+    let run = |source: &str| {
+        fs::write(&shader, source).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_xtty"))
+            .arg("--shader").arg(&shader)
+            .arg("--headless").arg(&frame)
+            .args(["/bin/sh", "-c", r"printf '\033[48;2;0;255;0m    \033[0m'"])
+            .output().unwrap()
+    };
+    let inverted = run(r"
+        vec3 invert(vec3 c) { return 1. - c; }
+        void mainImage(out vec4 color, in vec2 p) {
+            vec4 pixel = texture(iChannel0, p / iResolution.xy);
+            color = vec4(invert(pixel.rgb), pixel.a);
+        }
+    ");
+    assert!(inverted.status.success(), "{}", String::from_utf8_lossy(&inverted.stderr));
+    let ppm = fs::read(&frame).unwrap();
+    assert!(count(&ppm, [255, 0, 255]) > 0);
+    assert_eq!(count(&ppm, [0, 255, 0]), 0);
+    fs::remove_file(&frame).unwrap();
+    let constant = run(r"
+        void mainImage(out vec4 c, in vec2 p) {
+            c = vec4(1, iChannelTime[3], iChannelResolution[0].x == iResolution.x ? 0. : 1., 1);
+        }
+    ");
+    assert!(constant.status.success(), "{}", String::from_utf8_lossy(&constant.stderr));
+    assert_eq!(count(&fs::read(&frame).unwrap(), [255, 0, 0]), 1600 * 1000);
+    fs::remove_file(&frame).unwrap();
+    let invalid = run("void mainImage(out vec4 c, in vec2 p) { c = ; }");
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("input.glsl"));
+    assert!(!frame.exists());
+    let invalid = Command::new(env!("CARGO_BIN_EXE_xtty"))
+        .args(["--shader-animation", "sometimes", "--", "/bin/true"])
+        .output().unwrap();
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("--shader-animation"));
+    let help = Command::new(env!("CARGO_BIN_EXE_xtty")).arg("--help").output().unwrap();
+    assert!(help.status.success());
+    let usage = String::from_utf8(help.stdout).unwrap();
+    assert!(usage.contains("[--shader-animation false|true|always] [--shader FILE.glsl]"));
+    fs::remove_dir_all(dir).unwrap();
+}

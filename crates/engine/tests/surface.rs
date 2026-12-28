@@ -136,7 +136,7 @@ fn surface_runs_a_child_and_renders_it() {
     let mut host = Host::new(
         &["/bin/sh", "-c", r"printf '\033[2J\033[H\033[48;2;10;200;30m    \033[0m\a'; exec cat"],
         None,
-        Features { crt_effect: true, ..Features::NONE },
+        Features { sound: false, ..Features::ALL },
     );
     host.engine.focus(true).unwrap();
     host.pump_until("the highlight", |pixels, _, state| state.bells == 1 && !pixels.is_empty());
@@ -165,5 +165,40 @@ fn surface_runs_a_child_and_renders_it() {
         }
         assert!(start.elapsed() < 2 * DEADLINE, "an unfocused window keeps drawing");
         thread::park_timeout(Duration::from_millis(20));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        drop(host);
+        for animation in [xtty_engine::Animation::Off, xtty_engine::Animation::Always] {
+            let mut host = Host::new(
+                &["/bin/cat"],
+                None,
+                Features { sound: false, animation, ..Features::ALL },
+            );
+            host.engine.focus(false).unwrap();
+            host.pump_until("the first static frame", |pixels, _, _| !pixels.is_empty());
+            let start = Instant::now();
+            let mut updates = 0;
+            while start.elapsed() < Duration::from_secs(2) {
+                host.engine.tick().unwrap();
+                if host.engine.take_frame().is_some() && start.elapsed() > Duration::from_secs(1) {
+                    updates += 1;
+                }
+                thread::park_timeout(Duration::from_millis(20));
+            }
+            assert_eq!(updates > 0, animation == xtty_engine::Animation::Always);
+        }
+        let effect = xtty_engine::Effect::Metal(std::ffi::CString::new("invalid Metal").unwrap());
+        let mut host = Host::new(&["/bin/cat"], None, Features { effect, ..Features::NONE });
+        let start = Instant::now();
+        loop {
+            match host.engine.tick() {
+                Err(Error::Failed) => break,
+                Ok(()) => (),
+                Err(error) => panic!("unexpected shader error {error}"),
+            }
+            assert!(start.elapsed() < DEADLINE, "Metal failure went unreported");
+            thread::park_timeout(Duration::from_millis(20));
+        }
     }
 }

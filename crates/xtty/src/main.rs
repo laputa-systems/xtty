@@ -6,6 +6,9 @@ use std::{env, fs, io, thread};
 
 use xtty_engine::{Engine, Features, Geometry};
 
+#[cfg(target_os = "macos")]
+mod shader;
+
 const USAGE: &str = "usage: xtty [--] [COMMAND [ARG...]]
        xtty --version
        xtty --terminfo
@@ -34,6 +37,15 @@ fn main() -> ExitCode {
     let result = match texts.as_slice() {
         ["-h" | "--help"] => {
             println!("{USAGE}");
+            #[cfg(target_os = "macos")]
+            println!(
+                "\nUse {} before COMMAND or --headless.\n\
+                 Supply a ShaderToy mainImage fragment in a UTF-8 file up to 4 MiB.\n\
+                 Animation defaults to focused windows (true) and static captures (false).\n\
+                 Use always to keep animating in the background.\n\
+                 Example: xtty {} invert.glsl --headless frame.ppm ls",
+                shader::usage(), shader::FILE,
+            );
             return ExitCode::SUCCESS;
         }
         ["--version"] => {
@@ -44,18 +56,10 @@ fn main() -> ExitCode {
             print!("{}", xtty_engine::TERMINFO);
             return ExitCode::SUCCESS;
         }
-        ["--headless", output, command @ ..] => {
-            capture(command).and_then(|ppm| Ok(fs::write(output, ppm)?))
-        }
-        ["--", command @ ..] if !command.is_empty() => window(command),
-        [first, ..] if first.starts_with('-') => {
-            eprintln!("xtty: cannot use {first} this way; see xtty --help");
-            return ExitCode::from(2);
-        }
-        command => window(command),
+        args => launch(args),
     };
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
             eprintln!("xtty: {error}");
             ExitCode::FAILURE
@@ -63,21 +67,65 @@ fn main() -> ExitCode {
     }
 }
 
+fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
+    #[cfg(target_os = "macos")]
+    let (args, animation) = match args {
+        [shader::ANIMATION, mode, rest @ ..] => {
+            let Some((_, animation)) = shader::MODES.into_iter().find(|(name, _)| name == mode) else {
+                eprintln!("xtty: expected {} before COMMAND or --headless", shader::usage());
+                return Ok(ExitCode::from(2));
+            };
+            (rest, Some(animation))
+        }
+        _ => (args, None),
+    };
+    #[cfg(target_os = "macos")]
+    let (args, shader) = match args {
+        [shader::FILE, path, rest @ ..] => (rest, Some(*path)),
+        _ => (args, None),
+    };
+    let (command, output) = match args {
+        ["--headless", output, command @ ..] => (command, Some(output)),
+        ["--", command @ ..] if !command.is_empty() => (command, None),
+        [first, ..] if first.starts_with('-') => {
+            eprintln!("xtty: cannot use {first} this way; see xtty --help");
+            return Ok(ExitCode::from(2));
+        }
+        command => (command, None),
+    };
+    let features = if output.is_some() { Features::NONE } else { Features::ALL };
+    #[cfg(target_os = "macos")]
+    let features = Features {
+        animation: animation.unwrap_or(features.animation),
+        effect: match shader {
+            Some(path) => shader::load(path).map_err(|err| format!("{path}: {err}"))?,
+            None => features.effect,
+        },
+        ..features
+    };
+    if let Some(path) = output {
+        fs::write(path, capture(command, features)?)?;
+    } else {
+        window(command, features)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 #[cfg(target_os = "macos")]
-fn window(command: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+fn window(command: &[&str], features: Features) -> Result<(), Box<dyn std::error::Error>> {
     let mtm = objc2::MainThreadMarker::new().expect("main runs on the main thread");
-    Ok(xtty::macos::run(mtm, command)?)
+    Ok(xtty::macos::run(mtm, command, features)?)
 }
 
 #[cfg(target_os = "linux")]
-fn window(command: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
-    xtty::wayland::run(&wayland_client::Connection::connect_to_env()?, command, Features::ALL)
+fn window(command: &[&str], features: Features) -> Result<(), Box<dyn std::error::Error>> {
+    xtty::wayland::run(&wayland_client::Connection::connect_to_env()?, command, features)
 }
 
-fn capture(command: &[&str]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+fn capture(command: &[&str], features: Features) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let main = thread::current();
     let geometry = Geometry { width: 1600, height: 1000, scale: 2.0 };
-    let mut engine = Engine::new(geometry, command, xtty::terminfo().as_deref(), Features::NONE, move || main.unpark())?;
+    let mut engine = Engine::new(geometry, command, xtty::terminfo().as_deref(), features, move || main.unpark())?;
     let mut ppm = Vec::new();
     let mut exited = None;
     loop {
