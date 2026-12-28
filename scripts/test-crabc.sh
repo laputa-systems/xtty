@@ -50,15 +50,18 @@ audit >"$work/inputs"
 cmp "$work/inputs" "$out/xtty.inputs"
 if [ "$owned" = 1 ]; then
     trace=$work/trace
-    cp "$out/xtty.trace" "$trace"
-    printf '%s\n' "$sys/libc.a(mimalloc-v3.5.0-static.o)" >>"$trace"
-    if audit >/dev/null; then
-        echo "accepted discarded C allocator" >&2
-        exit 1
-    fi
+    for input in "$sys/libc.a(mimalloc-v3.5.0-static.o)" \
+        "$root/libexample-1a.rlib(other-2b.other.3c-cgu.0.rcgu.asm.o)"; do
+        cp "$out/xtty.trace" "$trace"
+        printf '%s\n' "$input" >>"$trace"
+        if audit >/dev/null; then
+            echo "accepted discarded object $input" >&2
+            exit 1
+        fi
+    done
     trace=$out/xtty.trace
 fi
-for input in "$root/libexample.rlib(helper.o)" "$sys/libgcc.a(helper.o)" /usr/lib/crti.o; do
+for input in "$root/libexample.rlib(helper.o)" "$root/libexample-1a.rlib(other-2b.other.3c-cgu.0.rcgu.o)" "$sys/libgcc.a(helper.o)" /usr/lib/crti.o; do
     printf '0 0 4 4 %s:(.text)\n' "$input" >"$work/extra"
     if audit >/dev/null; then
         echo "accepted unexpected object $input" >&2
