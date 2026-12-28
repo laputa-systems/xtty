@@ -26,7 +26,7 @@ test-linux:
 	sh scripts/test-linux.sh $(ARCH)
 
 qualify:
-	sh scripts/qualify.sh $(ARCH)
+	sh scripts/qualify.sh "$(or $(ARCH),aarch64)" $(FORGE_BUILD)
 
 bundle:
 	sh scripts/bundle-macos.sh target

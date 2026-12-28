@@ -67,7 +67,7 @@ FILENAME == trace || /:\(/ {
         sub(/^.*\//, "", kind)
     } else if (owned && file ~ /\/lib(unwind|panic_unwind)-/) {
         kind = ""
-    } else if (owned && index(file, out "/") == 1 && file ~ /\.rlib$/ && member ~ /-cgu\.[0-9]+\.rcgu\.asm\.o$/) {
+    } else if (owned && (index(file, out "/") == 1 || index(file, lib "/") == 1) && file ~ /\.rlib$/ && member ~ /-cgu\.[0-9]+\.rcgu\.asm\.o$/) {
         kind = "forge-asm"
     } else if (file ~ /\.rlib$/ && member ~ /\.rcgu\.o$/ && (index(file, out "/") == 1 || index(file, lib "/") == 1)) {
         kind = "rust"

@@ -12,10 +12,12 @@ mod shader;
 const USAGE: &str = "usage: xtty [--] [COMMAND [ARG...]]
        xtty --version
        xtty --terminfo
+       xtty --still [COMMAND [ARG...]]
        xtty --headless OUT.ppm [COMMAND [ARG...]]
 
 Runs COMMAND, or your login shell, in a terminal window. With
 --headless, waits for it to exit and writes its last frame to OUT.ppm instead.
+--still opens the window without sound or the screen effect.
 --terminfo prints the terminal description; install it with
 `xtty --terminfo | tic -x -`.";
 
@@ -84,16 +86,16 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
         [shader::FILE, path, rest @ ..] => (rest, Some(*path)),
         _ => (args, None),
     };
-    let (command, output) = match args {
-        ["--headless", output, command @ ..] => (command, Some(output)),
-        ["--", command @ ..] if !command.is_empty() => (command, None),
+    let (command, output, features) = match args {
+        ["--headless", output, command @ ..] => (command, Some(output), Features::NONE),
+        ["--still", command @ ..] => (command, None, Features::NONE),
+        ["--", command @ ..] if !command.is_empty() => (command, None, Features::ALL),
         [first, ..] if first.starts_with('-') => {
             eprintln!("xtty: cannot use {first} this way; see xtty --help");
             return Ok(ExitCode::from(2));
         }
-        command => (command, None),
+        command => (command, None, Features::ALL),
     };
-    let features = if output.is_some() { Features::NONE } else { Features::ALL };
     #[cfg(target_os = "macos")]
     let features = Features {
         animation: animation.unwrap_or(features.animation),

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Compares XTTY and the Ghostty program of its engine's revision with the oracle
-# and with foot, an unrelated terminal, inside an Alpine container.
-# Usage: qualify.sh [aarch64|x86_64]
+# and with foot, an unrelated terminal, inside an Alpine container. FORGE_BUILD
+# is a directory that build-forge.sh wrote. Its executable is compared as well.
+# Usage: qualify.sh [aarch64|x86_64] [FORGE_BUILD]
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -11,6 +12,11 @@ case $arch in
 	x86_64) platform=linux/amd64 ;;
 	*) echo "qualify.sh: unknown architecture $arch" >&2; exit 2 ;;
 esac
+forge=
+if [ -n "${2:-}" ]; then
+	forge=$(cd "$2" && pwd)
+	test -s "$forge/xtty" && test -s "$forge/xtty.sha256" || { echo "qualify.sh: no executable and digests in $2" >&2; exit 2; }
+fi
 target=$arch-linux-musl
 ENGINE_TARGET=$target sh scripts/engine.sh
 sh scripts/oracle.sh "$arch"
@@ -21,6 +27,7 @@ rm -rf "$output"
 mkdir -p "$output"
 exec docker run --rm --platform "$platform" \
 	-v "$PWD:/xtty:ro" -v "$output:/output" -w /xtty \
+	${forge:+-v "$forge:/forge:ro"} \
 	-v "xtty-$arch-rustup:/usr/local/rustup" \
 	-v xtty-cargo:/usr/local/cargo/registry \
 	-v xtty-cargo-git:/usr/local/cargo/git \

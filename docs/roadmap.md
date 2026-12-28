@@ -4,7 +4,7 @@
 
 ### Shared Linux client
 
-XTTY and the Tinyland launcher use [the same client library](https://github.com/laputa-systems/tinyland/tree/1ec99ab0ca071aa72c1ae9e824ba141e80944dc2/wayland-client-core)
+XTTY and the Tinyland launcher use [the same client library](https://github.com/laputa-systems/tinyland/tree/2a9c49e9a92e0aadd40fa31b7129ae23cb7cb62c/wayland-client-core)
 for the backing file, buffer bounds, damage clipping, release, XKB map reads
 and repeat timing. XTTY still decides when to render, tracks stale regions,
 maps physical keys and handles IME, clipboard, scale and pointer policy.
@@ -24,17 +24,18 @@ on hardware before any replacement.
 
 ### Owned Linux qualification
 
-The opt-in arm64 build uses [Crabc](https://github.com/joshuarli/crabc/tree/b09f20a02c1750e933e88a757767056d947ccd97/crabc-allocator)
-and [Forge](https://github.com/laputa-systems/forge/tree/fc4b875da48a8196a74dbafa32cd00465631c576/scripts/linux).
+The opt-in build for both architectures uses [Crabc](https://github.com/joshuarli/crabc/tree/0b17a4a1e025869a0bcf0f7dce3b596f712d791c/crabc-allocator)
+and [Forge](https://github.com/laputa-systems/forge/tree/38795ef49263aa06a09f7d7f7ea99dce982805b6/scripts/linux).
 The Rust allocator is static-only. Immediate abort skips panic hooks and
 backtraces. The shipped Crabc reference tested by `make test-crabc` still
 uses C mimalloc and libunwind. Keep the ordinary musl build as the comparator.
 
-1. In the pinned native Crabc arm64 image follow the allocator README and run
-   `python3 -B crabc-allocator/check_static.py --output .work/aarch64/sysroot`.
+1. In the pinned Crabc image for the native architecture follow the allocator
+   README and run `python3 -B crabc-allocator/check_static.py --output .work/aarch64/sysroot`,
+   or `.work/x86_64/sysroot`.
    Supply the directory **containing** that sysroot as `CRABC`.
 2. Export absolute paths `FORGE` (checkout), `PLUGIN` (matching backend),
-   `CRABC`, `FORGE_SYSROOT` (fresh directory), `TARGET=aarch64-unknown-linux-musl`
+   `CRABC`, `FORGE_SYSROOT` (fresh directory), `TARGET` (such as `aarch64-unknown-linux-musl`)
    and `FORGE_TOOLCHAIN=nightly-2026-11-09`. In Forge run
    `scripts/forge-sysroot.sh "$FORGE_SYSROOT" crabc-abort` with rust-src and
    llvm-tools installed. Run its probe on the target.
@@ -46,14 +47,19 @@ uses C mimalloc and libunwind. Keep the ordinary musl build as the comparator.
 4. In native Alpine with the Sway test dependencies run `make build-linux`
    then `sh scripts/test-crabc.sh --forge`. The test checks the exact binary
    before and after PTY signal, reference frame, headless and Sway tests.
-   It also rejects an injected discarded C allocator. Four-terminal comparisons
-   use the separate still-frame build, which disables animation and audio.
+   It also rejects an injected discarded C allocator.
+5. Run `make qualify ARCH=aarch64 FORGE_BUILD=target/forge`. It adds the exact
+   executable to the comparison as a fifth terminal and checks its digests
+   before and after. `xtty --still` turns off the sound and the screen effect,
+   whose animation would make frames depend on the time.
 
-Two Darwin cross builds produced identical arm64 executables. Of 374 linker
-inputs, 271 contributed live sections, including 41 allocator objects, 4
-Forge assembly objects and the 2 expected Zig engine objects. No C allocator
-or unwinder was linked. Native compiler builds, x86-64 ownership, physical
-audio and display, and longer lifecycle testing remain open.
+For each architecture two Darwin cross builds produced identical executables.
+On native arm64 and native x86-64 each passed the tests in step 4, and agreed
+with the oracle, Ghostty and the musl build on all 140 cases and 65 frames.
+`judge.rs` lists the allowed differences. The closure holds Rust, the Rust
+allocator and the 2 expected Zig engine objects, with no C allocator or
+unwinder. Native compiler builds, physical audio and display, and longer
+lifecycle testing remain open.
 
 ### Terminal status
 
