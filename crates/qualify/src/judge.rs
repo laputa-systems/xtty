@@ -67,6 +67,8 @@ const ORACLE: Known = &[
 ];
 /// These say nothing about the engine, only that the case is not universal.
 const REFERENCE: Known = &[
+    ("Kitty RGB", "foot does not implement the Kitty graphics protocol"),
+    ("Kitty chunks", "foot does not implement the Kitty graphics protocol"),
     ("LF with LNM returns", "foot has no LNM"),
     ("CUD stops at the bottom margin", "foot ignores margins here"),
     ("CUU stops at the top margin", "foot ignores margins here"),
@@ -88,7 +90,7 @@ pub fn judge(oracle: &Report, reference: &Report, candidates: &[(&str, Report)])
         for (name, expect, reply) in report.answers() {
             let is_known = known.iter().any(|(known, _)| *known == name);
             let sent = reply.unwrap_or("nothing");
-            if (sent == expect) == is_known {
+            if reply.is_none() || (sent == expect) == is_known {
                 let note = if is_known { ", listed as a known difference," } else { "" };
                 problems.push(format!("{name}{note}: {terminal} sent {sent}, the specification says {expect}"));
             }
@@ -97,7 +99,7 @@ pub fn judge(oracle: &Report, reference: &Report, candidates: &[(&str, Report)])
     for (terminal, candidate) in candidates {
         for (name, _) in CANDIDATE {
             let [ours, theirs] = [candidate, oracle].map(|report| report.replies.get(*name));
-            if ours != theirs {
+            if ours.is_some() && theirs.is_some() && ours != theirs {
                 problems.push(format!("{name}: {terminal} sent {ours:?}, oracle sent {theirs:?}"));
             }
         }
@@ -128,14 +130,32 @@ pub fn compare_frames(oracle: &Path, terminal: &str, candidate: &Path) -> io::Re
         let read = |directory: &Path| Ok::<_, io::Error>(Image::parse(&fs::read(directory.join(name))?));
         let frame = name.to_string_lossy();
         let frame = frame.trim_end_matches(".ppm");
+        let scene = frame.strip_suffix(SCALED).unwrap_or(frame);
         let difference = match (ours.contains(name), theirs.contains(name)) {
             (true, true) => match (read(candidate)?, read(oracle)?) {
-                (Some(ours), Some(theirs)) => ours.difference(&theirs).map(|difference| difference.to_string()),
-                _ => Some("one is not an image".to_owned()),
+                (Some(ours), Some(theirs)) => {
+                    let green = match scene {
+                        "kitty-rgb" | "kitty-png" => Some(true),
+                        "refused-image" => Some(false),
+                        _ => None,
+                    };
+                    if let Some(expected) = green
+                        && ours.contains([0, 255, 0]) != expected
+                    {
+                        problems.push(format!("frame {frame}: {terminal}: expected green pixels = {expected}"));
+                    }
+                    ours.difference(&theirs).map(|difference| difference.to_string())
+                }
+                _ => {
+                    problems.push(format!("frame {frame}: {terminal}: invalid image"));
+                    continue;
+                }
             },
-            _ => Some("one is missing".to_owned()),
+            _ => {
+                problems.push(format!("frame {frame}: {terminal}: missing image"));
+                continue;
+            }
         };
-        let scene = frame.strip_suffix(SCALED).unwrap_or(frame);
         let is_known = SCENES.iter().any(|(known, _)| *known == scene);
         match difference {
             Some(difference) if !is_known => problems.push(format!("frame {frame}: {terminal}: {difference}")),
@@ -201,6 +221,10 @@ mod tests {
         assert_eq!(problems(), 0, "a known difference");
         fs::copy(oracle.join(&known), candidate.join(&known)).unwrap();
         assert_eq!(problems(), 1, "a known difference that is gone");
+        fs::remove_file(candidate.join(&known)).unwrap();
+        assert_eq!(problems(), 1, "a known difference cannot excuse a missing frame");
+        fs::write(candidate.join(&known), "").unwrap();
+        assert_eq!(problems(), 1, "a known difference cannot excuse a damaged frame");
         for directory in [&oracle, &candidate] {
             fs::remove_file(directory.join(&known)).unwrap();
         }
@@ -208,6 +232,23 @@ mod tests {
         fs::write(candidate.join("one.ppm"), "").unwrap();
         assert_eq!(problems(), 1, "damaged");
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn identical_frames_can_both_drop_or_accept_the_wrong_image() {
+        let root = env::temp_dir().join(format!("qualify-images-{}", process::id()));
+        fs::create_dir_all(&root).unwrap();
+        for (name, expected) in [("kitty-rgb", true), ("kitty-png-at-scale-1.5", true), ("refused-image", false)] {
+            let path = root.join(format!("{name}.ppm"));
+            for green in [true, false] {
+                let pixel: &[u8] = if green { &[0, 255, 0] } else { &[0; 3] };
+                fs::write(&path, [b"P6\n1 1\n255\n", pixel].concat()).unwrap();
+                let problems = compare_frames(&root, "tested", &root).unwrap();
+                assert_eq!(problems.is_empty(), green == expected, "{name} {green}");
+            }
+            fs::remove_file(path).unwrap();
+        }
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]

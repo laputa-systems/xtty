@@ -123,6 +123,15 @@ pub fn cases(size: &Size) -> Vec<Case> {
         cases.push(Case { name, send: [bytes, POSITION.as_bytes()].concat(), stroke: None, expect });
     }
 
+    // Kitty graphics protocol, direct transmission. The image identifier
+    // must be returned even when the data arrives in separate commands.
+    for (name, send, expect) in [
+        ("Kitty RGB", "\x1b_Ga=t,f=24,i=42,s=1,v=1;AP8A\x1b\\", "\x1b_Gi=42;OK\x1b\\"),
+        ("Kitty chunks", "\x1b_Ga=t,f=24,i=43,s=1,v=2,m=1;AP8A\x1b\\\x1b_Gm=0;AP8A\x1b\\", "\x1b_Gi=43;OK\x1b\\"),
+    ] {
+        cases.push(Case { name, send: send.into(), stroke: None, expect: expect.into() });
+    }
+
     // DECRQM and DECRQSS from the VT510 manual, OSC from the xterm control
     // sequences, the keyboard stack from the Kitty keyboard protocol.
     for (name, send, expect) in [

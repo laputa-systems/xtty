@@ -119,6 +119,18 @@ fn surface_runs_a_child_and_renders_it() {
     });
     drop(host);
 
+    // The engine must actually draw the uploaded RGB pixel. A successful
+    // reply alone cannot distinguish a renderer that ignored its placement.
+    let mut host = Host::new(
+        &["/bin/sh", "-c", r"printf '\033[2J\033[H\033_Ga=T,q=2,f=24,s=1,v=1,c=8,r=4,C=1;AP8A\033\\'; exec cat"],
+        None,
+        Features::NONE,
+    );
+    host.pump_until("the Kitty image", |pixels, _, state| {
+        count(pixels, [0, 255, 0]) >= 8 * state.cell_width as usize * state.cell_height as usize
+    });
+    drop(host);
+
     // With the CRT effect a highlight pulses without input until the window
     // loses focus. The software renderer redraws only the highlight.
     let mut host = Host::new(

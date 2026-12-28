@@ -14,7 +14,7 @@ cargo build -q --locked --package xtty --bins --examples --package qualify
 
 XDG_RUNTIME_DIR=$(mktemp -d)
 export XDG_RUNTIME_DIR
-export PREFIX WAYLAND_DISPLAY=wayland-1 SWAYSOCK="$XDG_RUNTIME_DIR/sway.sock" GHOSTTY_LOG=no-stderr
+export WAYLAND_DISPLAY=wayland-1 SWAYSOCK="$XDG_RUNTIME_DIR/sway.sock" GHOSTTY_LOG=no-stderr
 cd "$XDG_RUNTIME_DIR"
 printf 'xwayland disable\ndefault_border none\noutput HEADLESS-1 resolution 1280x720\n' >config
 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
@@ -35,12 +35,14 @@ done
 observe() {
 	name=$1
 	shift
-	timeout -k 10 900 "$@" /bin/sh -c 'exec /target/debug/qualify probe "$1" $PREFIX 2>"$1.error"' sh "$PWD/$name" >"$name.log" 2>&1 || :
+	set -- "$@" /bin/sh -c "exec /target/debug/qualify probe \"\$@\" 2>\"\$1.error\"" sh "$PWD/$name"
+	if [ "$name" = oracle ]; then
+		set -- "$@" function-key-prefix
+	fi
+	timeout -k 10 900 "$@" >"$name.log" 2>&1 || :
 	[ -f "$name" ] || { cat "$name.log" "$name.error" >&2; cp -R "$name.frames" /output/ || :; echo "qualify: the probe did not finish in the $name" >&2; exit 1; }
 }
-PREFIX=function-key-prefix
-observe oracle "$ORACLE" -e
-PREFIX=
+observe oracle "$ORACLE" --image-storage-limit=320000000 -e
 observe ghostty "$GHOSTTY" -e
 observe xtty /target/debug/examples/still
 observe foot foot
