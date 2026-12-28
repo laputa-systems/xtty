@@ -51,6 +51,11 @@ FILENAME == trace || /:\(/ {
     sub(/\(.*/, "", file)
     member = substr(input, length(file) + 2)
     sub(/\)$/, "", member)
+    # rustc names each member of libNAME-HASH.rlib after NAME-HASH.
+    crate = file
+    sub(/^.*\/lib/, "", crate)
+    is_rust = sub(/\.rlib$/, ".", crate) && index(member, crate) == 1 &&
+        (index(file, out "/") == 1 || index(file, lib "/") == 1)
     if (index(file, sys "/") == 1) {
         name = substr(file, length(sys) + 2)
         if (name ~ /^(rcrt1|crti|crtn)\.o$/ && member == "") kind = name
@@ -67,9 +72,9 @@ FILENAME == trace || /:\(/ {
         sub(/^.*\//, "", kind)
     } else if (owned && file ~ /\/lib(unwind|panic_unwind)-/) {
         kind = ""
-    } else if (owned && (index(file, out "/") == 1 || index(file, lib "/") == 1) && file ~ /\.rlib$/ && member ~ /-cgu\.[0-9]+\.rcgu\.asm\.o$/) {
+    } else if (owned && is_rust && member ~ /-cgu\.[0-9]+\.rcgu\.asm\.o$/) {
         kind = "forge-asm"
-    } else if (file ~ /\.rlib$/ && member ~ /\.rcgu\.o$/ && (index(file, out "/") == 1 || index(file, lib "/") == 1)) {
+    } else if (is_rust && member ~ /\.rcgu\.o$/) {
         kind = "rust"
     } else kind = ""
 
