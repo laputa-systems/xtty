@@ -85,6 +85,14 @@ jobs:
         env:
           QUALIFY_OWNED: "1"
         run: make qualify
+      - name: Archive qualified terminal packages
+        run: tar -C ".work/qualify-${ARCH}" -cJf "terminals-${ARCH}.tar.xz" xtty-rc ghostty-rc
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: terminals-${{ matrix.arch }}
+          path: terminals-${{ matrix.arch }}.tar.xz
+          if-no-files-found: error
+          retention-days: 7
       - name: Keep the frames of terminals that differ
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7.0.2
