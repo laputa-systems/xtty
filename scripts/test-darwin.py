@@ -12,9 +12,9 @@ def main():
     launcher = Path(os.environ["MACOS27"]).resolve(strict=True)
     linker = launcher.parents[1] / "toolchain" / "zigcc"
     target = "aarch64-apple-darwin"
-    # rustup target add needs the pinned host toolchain installed first.
-    subprocess.run(["rustc", "--version"], check=True)
-    subprocess.run(["rustup", "target", "add", target], check=True)
+    # Install the workspace pin and guest std together on a clean host.
+    subprocess.run(["rustup", "toolchain", "install", "--profile", "minimal",
+                    "--no-self-update", "--target", target], check=True)
     build = subprocess.run(
         ["cargo", "test", "--locked", "-p", "xtty-shader", "--lib", "--target", target,
          "--no-run", "--message-format=json-render-diagnostics"],

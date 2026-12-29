@@ -124,7 +124,7 @@ Gaps: `make bundle` builds and checks `target/XTTY.app`, but it is signed for th
 
 Owner decisions, 2026-12-27: the font rights are settled. There is no Linux hardware yet, so CRT latency, audible ALSA sound and a physical display wait for it and block a Linux release only. The macOS check on screen is the owner's, once, at the very end, on the release candidate. XTTY has CI that follows the fleet's rules.
 
-CI (`.github/workflows/ci.yml`) tests and qualifies both Linux architectures on pull requests and pushes. The macOS job runs only when dispatched, because the fleet's rules keep pull requests from waiting for a Mac runner, and it has never run. The main branch requires `gate`. CI publishes no release.
+CI (`.github/workflows/ci.yml`) requires the emulated Darwin shader tests and both native Linux qualifications on pushes to main, pull requests and dispatches. Download `terminals-ARCH` for each Linux pair. The main branch requires `gate`. CI publishes no release.
 
 The first XT6 cut landed at `4b2a2ea` with Ghostty `d857147d81`. The host uses the existing Zig UTF-8, base64 and search routines. Comparing `zig ar t` member basenames against `8d6f955aaf` shows ten fewer objects on each target, including simdutf and Highway. `make engine test` passed on macOS. Both Linux test suites passed and the four terminals agreed on all 138 cases on aarch64 and emulated x86_64. Ghostty's Handoff has the throughput numbers.
 
