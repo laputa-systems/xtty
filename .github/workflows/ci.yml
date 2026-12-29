@@ -35,6 +35,7 @@ jobs:
         uses: laputa-systems/action-macos-27-emulated@main
       - name: Run the Mach-O shader tests in Darling
         env:
+          RUSTUP_HOME: ${{ runner.temp }}/xtty-rustup
           MACOS27: ${{ steps.darwin.outputs.launcher }}
         run: python3 scripts/test-darwin.py
 
