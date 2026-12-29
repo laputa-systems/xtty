@@ -24,6 +24,23 @@ on hardware before any replacement.
 
 ### Owned Linux qualification
 
+Use `QUALIFY_OWNED=1 make qualify ARCH=aarch64` or set `ARCH=x86_64`
+on the corresponding native Linux host with the locked Buildlib Forge and
+Zig installations on PATH. `FORGE_ROOT` and `LINUX_ZIG_ROOT` can name
+extracted installations. The Linux Zig executable must run in Alpine.
+
+The harness verifies the installed plugin and abort sysroot, then builds
+XTTY and the software Ghostty program from the revision in `engine.lock`.
+The Sway judge compares those exact executables with the frozen oracle,
+foot and both ordinary builds. It checks executable and link evidence
+hashes before and after use. The XTTY candidate also runs the static PIE,
+negative link, PTY, headless and Sway tests. The size lines report bytes
+as linked and compressed with gzip at level 9. They include differences in
+the build profiles and do not isolate the cost of a single library.
+
+For a separate source build or a previously built XTTY executable, use
+the following procedure.
+
 The opt-in build for both architectures uses [Crabc](https://github.com/joshuarli/crabc/tree/0b17a4a1e025869a0bcf0f7dce3b596f712d791c/crabc-allocator)
 and [Forge](https://github.com/laputa-systems/forge/tree/38795ef49263aa06a09f7d7f7ea99dce982805b6/scripts/linux).
 The Rust allocator is static-only. Immediate abort skips panic hooks and
@@ -58,8 +75,10 @@ On native arm64 and native x86-64 each passed the tests in step 4, and agreed
 with the oracle, Ghostty and the musl build on all 140 cases and 65 frames.
 `judge.rs` lists the allowed differences. The closure holds Rust, the Rust
 allocator and the 2 expected Zig engine objects, with no C allocator or
-unwinder. Native compiler builds, physical audio and display, and longer
-lifecycle testing remain open.
+unwinder. Both native builds now pass the six-terminal comparison on each
+architecture. Physical audio and display and longer lifecycle testing remain
+open. The terminal candidates still use immediate abort. Forge separately
+checks the diagnostic sysroot with the Crabc Rust unwinder.
 
 ### Terminal status
 
@@ -87,7 +106,7 @@ The standalone `xtty-shader` crate at `32c2cfb` supplies Naga translation to XTT
 
 Supply one trusted UTF-8 fragment up to 4 MiB defining `void mainImage(out vec4 color, in vec2 position)` without a version directive. The Rust translator uses gfx-rs/wgpu Naga 30.0.2 (MIT or Apache-2.0) with only GLSL input and Metal output enabled, including pp-rs 0.2.1 (BSD-3-Clause). It accepts the Naga GLSL subset with the engine's globals and `iChannel0`. Put helpers before callers. Parse and validation errors include the path. Metal pipeline failure stops the session. Test with `make engine test` and `cargo test --release --locked --workspace`. Inversion matched the legacy Metal path exactly and CRT differed by at most one channel level on the two test sizes. Wider user-shader coverage is still open.
 
-The current engine pin `41e0e6135` compiles Black Phosphor and single-window bindings into the engine. Both Linux architectures passed the Crabc PTY, signal, frame and Sway checks in Alpine containers. Neither container exposed an ALSA device.
+The current engine pin `08d41c701` compiles Black Phosphor and single-window bindings into the engine. Both Linux architectures passed the Crabc PTY, signal, frame and Sway checks in Alpine containers. Neither container exposed an ALSA device.
 
 On native Alpine, `make build-crabc` builds a separate static PIE in `target/crabc/release`. It uses the same Zig archive as `make build-linux`. Set `CRABC_ARCHIVE` to a local copy for offline builds. Both paths check the archive against the architecture-specific SHA-256 in `scripts/build-crabc.sh`. Use the pinned Rust toolchain, GCC, binutils, xz and wget. Rust's LLD supplies the program header layout required by Crabc. GNU ld linked both programs but they exited 127 before main. Remove the panic symbol localization when the published static libc keeps its no_std panic handler private.
 
@@ -135,7 +154,7 @@ XT4 (macOS platform, independent after event/ABI stub): Rust AppKit via pinned o
 
 XT5 (audio and profile/assets, independent after XT0): Rust audio synthesis and mute transport port from the fork’s `src/sound/`. Compare with `src/sound/control.zig` tests and the immutable oracle’s `test/sound-mute/run.sh`. Match PCM/waveforms, volume, generation-based mute, peer credentials, deadlines and hostile endpoints, no real-time allocation/locks/IPC. ALSA direct ioctls through Crabc facade or qualified static musl transition; CoreAudio via Rust FFI. Coordinate DB3/DB4/DB5F for single exact asset manifest, no duplicate shader port or font pipeline; retain Zig renderer/font code initially. Verify hash/glyph/CRT frames and audio; no proprietary assets or captured private sessions committed without rights.
 
-XT6 (Crabc static PIE candidate implemented, allocator and unwinder still open): inventory all compiled objects, build scripts and dependency sources including hidden C/C++ through Zig packages, xkbcommon, font/shaping, SIMD, image decoding, shader translation, libc and sound. Start with explicit static musl transition only if needed; compare Crabc pin vs new qualified snapshot, use exactly one CRT/libc/allocator contract across Rust/Zig; no duplicate allocator ownership or mixed sysroots. Native Crabc release is gated by needed symbols/layout/syscalls/TLS/threading/PTY/signals/ALSA correctness on both arches. For retained C dependencies choose pure Rust/Zig donor only after capability audit; first qualify no-discovery embedded font raster/shaping via pure implementation (e.g. skrifa/Swash/rustybuzz as appropriate), pure Rust PNG decoder against Kitty corpus, pure Zig/Rust SIMD path, and macOS GLSL translation closure (hardest: glslang/SPIRV-Cross replacement or proven equivalent). Keep exact current behavior; no arbitrary GLSL removal on macOS. Document specific donors, licenses, pinned revisions and corpus before implementation; use native software kernels on Linux, not runtime GL. No forced speculative rewrite of core. Record any unresolved C/C++ blockers and keep candidate non-production until final contract met. Gate by source/object/link map audit, no PT_INTERP/DT_NEEDED, PIE/hardening, reproducible builds; distinguish host toolchain code from shipped code. Forge default; upstream rustc/LLVM as qualification oracle, not a hidden release fallback.
+XT6 (static Rust allocator qualified, diagnostic terminal adoption open): inventory all compiled objects, build scripts and dependency sources including hidden C/C++ through Zig packages, xkbcommon, font/shaping, SIMD, image decoding, shader translation, libc and sound. Start with explicit static musl transition only if needed; compare Crabc pin vs new qualified snapshot, use exactly one CRT/libc/allocator contract across Rust/Zig; no duplicate allocator ownership or mixed sysroots. Native Crabc release is gated by needed symbols/layout/syscalls/TLS/threading/PTY/signals/ALSA correctness on both arches. For retained C dependencies choose pure Rust/Zig donor only after capability audit; first qualify no-discovery embedded font raster/shaping via pure implementation (e.g. skrifa/Swash/rustybuzz as appropriate), pure Rust PNG decoder against Kitty corpus, pure Zig/Rust SIMD path, and macOS GLSL translation closure (hardest: glslang/SPIRV-Cross replacement or proven equivalent). Keep exact current behavior; no arbitrary GLSL removal on macOS. Document specific donors, licenses, pinned revisions and corpus before implementation; use native software kernels on Linux, not runtime GL. No forced speculative rewrite of core. Record any unresolved C/C++ blockers and keep candidate non-production until final contract met. Gate by source/object/link map audit, no PT_INTERP/DT_NEEDED, PIE/hardening, reproducible builds; distinguish host toolchain code from shipped code. Forge default; upstream rustc/LLVM as qualification oracle, not a hidden release fallback.
 
 XT7 (qualification lab, begins with XT0 and runs throughout; independent owner): maintain three-way comparator (immutable baseline, subtractive candidate, additive candidate), each as separate process; tests must not link candidate engine into the comparator. Exact state/response equality except explicit spec deviations, pixel comparison with fixed per-backend tolerances and negative controls, audio sample equivalence and event timing, real key sequences (physical/unshifted/consumed modifiers, repeat/release, compose, IME), PTY signals/backpressure/child reaping, terminal escape fuzz and split chunks, selection/clipboard trust boundaries, Kitty image clipping/eviction, long-run memory, resize storm, compositor disconnect, clean teardown. Import relevant existing Ghostty tests, fake Wayland, QEMU, renderer/reference tests and independent terminal protocol fixtures (vttest and pinned tmux tests where applicable). Capture only synthetic or explicitly sanitized/authorized sessions; no shell secrets, private logs, clipboard or auth data. Cover actual tmux, ish/XSH, Vim, SSH to test endpoint, fleet agent TUIs, tmux copy/search mode and missing glyph contract; do not depend on owner manually discovering defects. Native platform smoke is non-negotiable; untested environments are blocked, not passed. Fuzz with deterministic seeds and minimize/save every real divergence. Re-run past counterexamples on every change. Require zero unexplained deterministic diffs, zero known P0/P1 correctness/security bugs, no unexplained skips in required coverage, and at least 24h automated mixed-workload soak per release target with no crash/unbounded growth; record actual results. Add protocol-specific assertions independent of shared engine to avoid common-mode false confidence.
 

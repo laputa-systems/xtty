@@ -110,7 +110,7 @@ fn received(path: &Path) -> String {
 }
 
 #[test]
-#[ignore = "needs sway, swaymsg, grim, wtype, wl-copy and jq"]
+#[ignore = "needs sway, swaymsg, grim, wtype, wl-copy, wl-paste and jq"]
 fn runs_under_sway() {
     let session = Session::start();
     let typed = session.directory.join("typed");
@@ -135,6 +135,9 @@ fn runs_under_sway() {
     assert_eq!(received(&typed), "h\u{e9}llo \u{20ac}\r");
 
     session.run("wl-copy", &["pasted"]);
+    wait("the clipboard selection", || {
+        session.output("wl-paste", &["--no-newline"]).as_deref() == Some(b"pasted")
+    });
     session.type_keys(&["-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl"]);
     wait("the pasted text", || received(&typed).ends_with("pasted"));
 

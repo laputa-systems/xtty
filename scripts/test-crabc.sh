@@ -25,7 +25,7 @@ owned=0
 trace=/dev/null
 if [ "${1:-}" = --forge ]; then
     owned=1
-    out=$target/forge
+    out=${2:-$target/forge}
     trace=$out/xtty.trace
     {
         IFS= read -r root
