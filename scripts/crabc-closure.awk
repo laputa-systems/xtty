@@ -62,6 +62,7 @@ FILENAME == trace || /:\(/ {
         else if (name == "libc.a" && member ~ /^c\.(c|crabc_core-[a-f0-9]+\.crabc_core)\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o(\.rcgu\.o)?$/) kind = "crabc"
         else if (owned && name == "libc.a" && member ~ /^c\.core-[a-f0-9]+\.core\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "crabc"
         else if (owned && name == "libc.a" && member ~ /^c\.crabc_allocator-[a-f0-9]+\.crabc_allocator\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "allocator"
+        else if (owned && diagnostic && name == "libcrabc-unwind.a" && member == "crabc-unwind.o") kind = "provider"
         else if (!owned && name == "libc.a" && member == "mimalloc-v3.5.0-static.o") kind = "mimalloc"
         else if (!owned && name == "libunwind.a" && member ~ /^[a-f0-9]+-(UnwindRegistersRestore|UnwindRegistersSave|UnwindLevel1-gcc-ext|UnwindLevel1|libunwind)\.o$/) kind = "unwind"
         else kind = ""
@@ -72,6 +73,8 @@ FILENAME == trace || /:\(/ {
         sub(/^.*\//, "", kind)
     } else if (owned && file ~ /\/lib(unwind|panic_unwind)-/) {
         kind = ""
+        if (diagnostic && is_rust && index(file, lib "/") == 1 && member ~ /-cgu\.[0-9]+\.rcgu\.o$/)
+            kind = file ~ /\/libpanic_unwind-/ ? "panic" : "rust"
     } else if (owned && is_rust && member ~ /-cgu\.[0-9]+\.rcgu\.asm\.o$/) {
         kind = "forge-asm"
     } else if (is_rust && member ~ /\.rcgu\.o$/) {
@@ -90,6 +93,7 @@ FILENAME == trace || /:\(/ {
 
 END {
     if (owned && symbols != 1) reject("missing or repeated linker metadata")
+    if (diagnostic && (counts["provider"] != 1 || !counts["panic"])) reject("missing owned panic runtime")
     if (!machine || !dynsym || !relocations || relocations != expected_count) reject("missing or mismatched ELF evidence")
     if (!counts["xtty"] || !counts["rust"] || !counts["crabc"] ||
         counts["rcrt1.o"] != 1 || counts["crti.o"] != 1 || counts["crtn.o"] != 1 ||

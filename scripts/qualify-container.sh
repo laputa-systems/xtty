@@ -13,6 +13,37 @@ cp "$(dirname "$ORACLE")/assets/Black Phosphor" /root/.config/ghostty/themes/
 cargo build -q --locked --package qualify
 sh scripts/build-linux.sh
 forge=
+owned_ghostty=
+diagnostic=
+if [ "${QUALIFY_OWNED:-0}" = 1 ]; then
+	apk add -q binutils git jq ncurses swaybg wl-clipboard wtype >/dev/null
+	export PATH="/zig/bin:$PATH" FORGE=/owned PLUGIN=/owned/lib/librustc_codegen_forge.so
+	export FORGE_SYSROOT=/owned/runtime/crabc-abort
+	(cd /owned && sha256sum -c runtime/SHA256SUMS)
+	(cd "$FORGE_SYSROOT" && sha256sum -c SHA256SUMS)
+	toolchain=$(rustup show active-toolchain)
+	RUSTUP_TOOLCHAIN=${toolchain%% *}
+	TARGET=$(rustc --print host-tuple)
+	export RUSTUP_TOOLCHAIN TARGET
+	rustup component add llvm-tools
+	sh scripts/build-forge.sh /forge
+	sh scripts/test-crabc.sh --forge /forge
+	(cd /owned/runtime/crabc-unwind && sha256sum -c SHA256SUMS)
+	FORGE_SYSROOT=/owned/runtime/crabc-unwind FORGE_CRABC_PROFILE=crabc-unwind sh scripts/build-forge.sh /diagnostic
+	sh scripts/test-crabc.sh --forge-unwind /diagnostic
+	mkdir /candidate
+	git -c safe.directory=/xtty/.work/ghostty -C .work/ghostty archive "$(cat engine.lock)" -o /candidate.tar
+	tar xf /candidate.tar -C /candidate
+	/candidate/dist/linux/build-forge.sh /owned-ghostty
+	(cd /owned-ghostty && sha256sum ghostty ghostty.map ghostty.inputs >ghostty.sha256)
+	for program in "$ORACLE" "$GHOSTTY" /owned-ghostty/ghostty /target/release/xtty /forge/xtty /diagnostic/xtty; do
+		gzip -9 <"$program" >/output/size.gz
+		printf 'qualify: %s bytes, %s gzip bytes, %s\n' "$(wc -c <"$program")" "$(wc -c </output/size.gz)" "$program"
+	done
+	rm /output/size.gz
+	owned_ghostty=owned-ghostty
+	diagnostic=diagnostic
+fi
 if [ -d /forge ]; then
 	forge=forge
 	(cd /forge && sha256sum -c xtty.sha256)
@@ -50,13 +81,23 @@ observe() {
 }
 observe oracle "$ORACLE" --image-storage-limit=320000000 -e
 observe ghostty "$GHOSTTY" -e
+if [ "$owned_ghostty" ]; then
+	(cd /owned-ghostty && sha256sum -c ghostty.sha256)
+	observe owned-ghostty /owned-ghostty/ghostty -e
+	(cd /owned-ghostty && sha256sum -c ghostty.sha256)
+fi
 observe xtty /target/release/xtty --still
 if [ "$forge" ]; then
 	observe forge /forge/xtty --still
 	(cd /forge && sha256sum -c xtty.sha256)
 fi
+if [ "$diagnostic" ]; then
+	(cd /diagnostic && sha256sum -c xtty.sha256)
+	observe diagnostic /diagnostic/xtty --still
+	(cd /diagnostic && sha256sum -c xtty.sha256)
+fi
 observe foot foot
-if ! /target/debug/qualify judge oracle foot ghostty xtty $forge; then
+if ! /target/debug/qualify judge oracle foot ghostty xtty $forge $owned_ghostty $diagnostic; then
 	cp -R ./*.frames /output/
 	exit 1
 fi

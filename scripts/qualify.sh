@@ -2,6 +2,7 @@
 # Compares XTTY and the Ghostty program of its engine's revision with the oracle
 # and with foot, an unrelated terminal, inside an Alpine container. FORGE_BUILD
 # is a directory that build-forge.sh wrote. Its executable is compared as well.
+# QUALIFY_OWNED=1 builds both candidates from the Forge installation instead.
 # Usage: qualify.sh [aarch64|x86_64] [FORGE_BUILD]
 set -eu
 cd "$(dirname "$0")/.."
@@ -21,11 +22,29 @@ target=$arch-linux-musl
 ENGINE_TARGET=$target sh scripts/engine.sh
 sh scripts/oracle.sh "$arch"
 sh scripts/oracle.sh "$arch" "$(cat engine.lock)"
+set --
+if [ "${QUALIFY_OWNED:-0}" = 1 ]; then
+	test -z "$forge" || { echo "qualify: choose installed Forge or FORGE_BUILD" >&2; exit 2; }
+	if [ -z "${FORGE_ROOT:-}" ]; then
+		bin=$(command -v forge) || { echo "qualify: install Forge with Buildlib" >&2; exit 1; }
+		FORGE_ROOT=${bin%/bin/forge}
+	fi
+	zig_bin=$(command -v zig)
+	zig_root=${LINUX_ZIG_ROOT:-${zig_bin%/bin/zig}}
+	test -x "$zig_root/bin/zig" && test -s "$FORGE_ROOT/runtime/SHA256SUMS" || exit 1
+	revision=$(cat engine.lock)
+	if ! git -C .work/ghostty cat-file -e "$revision^{commit}" 2>/dev/null; then
+		git init -q .work/ghostty
+		git -C .work/ghostty fetch -q --depth 1 "${GHOSTTY_REPO:-https://github.com/joshuarli/ghostty}" "$revision"
+	fi
+	set -- -v "$FORGE_ROOT:/owned:ro" -v "$zig_root:/zig:ro" -e QUALIFY_OWNED=1
+fi
 # Holds the frames when the terminals differ.
 output=$PWD/.work/qualify-$arch
 rm -rf "$output"
 mkdir -p "$output"
 exec docker run --rm --platform "$platform" \
+	"$@" \
 	-v "$PWD:/xtty:ro" -v "$output:/output" -w /xtty \
 	${forge:+-v "$forge:/forge:ro"} \
 	-v "xtty-$arch-rustup:/usr/local/rustup" \

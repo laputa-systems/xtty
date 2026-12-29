@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cross-build with a qualified Forge abort profile in a new output directory.
+# Cross-build with a qualified Forge runtime profile in a new output directory.
 set -eu
 export LC_ALL=C
 case ${TARGET:-} in
@@ -7,8 +7,13 @@ case ${TARGET:-} in
     *) echo "expected a Linux musl TARGET" >&2; exit 1 ;;
 esac
 forge=$(cd "${FORGE:?expected the Forge checkout}" && pwd)
-FORGE_OUT=$(cd "${FORGE_SYSROOT:?expected the Forge crabc-abort product}" && pwd)
+FORGE_OUT=$(cd "${FORGE_SYSROOT:?expected a Forge Crabc product}" && pwd)
 export FORGE_OUT
+case ${FORGE_CRABC_PROFILE:-crabc-abort} in
+    crabc-abort) panic=immediate-abort; diagnostic=0 ;;
+    crabc-unwind) panic=unwind; diagnostic=1 ;;
+    *) echo "unknown Crabc profile" >&2; exit 2 ;;
+esac
 export CRABC_LIB="$FORGE_OUT/crabc" FORGE_DEPS="$FORGE_OUT/lib/rustlib/$TARGET/lib"
 test -d "$FORGE_DEPS" && test -s "$CRABC_LIB/libc.a" || exit 1
 test -s "${PLUGIN:?expected the matching Forge backend}"
@@ -30,7 +35,7 @@ unset RUSTFLAGS __FORGE_LLVM_CODEGEN __FORGE_LTO_CACHE_ID FORGE_CGU_CACHE FORGE_
 export CARGO_INCREMENTAL=0 RUSTC_WRAPPER='' RUSTC_WORKSPACE_WRAPPER='' FORGE_NO_LLVM_FALLBACK=1
 export FORGE_TIME=1 __FORGE_TIME_LOG="$dest/codegen.log"
 : >"$dest/codegen.log"
-set -- "--sysroot=$FORGE_OUT" "-Zcodegen-backend=$PLUGIN" -Zunstable-options -Cpanic=immediate-abort \
+set -- "--sysroot=$FORGE_OUT" "-Zcodegen-backend=$PLUGIN" -Zunstable-options "-Cpanic=$panic" \
     -Clink-self-contained=no -Crelocation-model=pic -Clinker-flavor=ld.lld "-Clinker=$forge/scripts/linux/crabc-abort-link.sh"
 flags=$(IFS=$(printf '\037'); printf '%s' "$*")
 export CARGO_ENCODED_RUSTFLAGS="$flags"
@@ -54,8 +59,8 @@ cp "$out/xtty" "$dest/xtty"
 cd "$dest"
 "$FORGE_TOOLS/llvm-readobj" --elf-output-style=GNU --file-headers --program-headers \
     --dynamic-table --relocations --dyn-symbols --symbols xtty >xtty.elf
-awk -v target="$TARGET" -f "$forge/scripts/linux/crabc-abort-elf.awk" xtty.elf
+awk -v profile="${FORGE_CRABC_PROFILE:-crabc-abort}" -v target="$TARGET" -f "$forge/scripts/linux/crabc-abort-elf.awk" xtty.elf
 printf '%s\n' "$out" "$CRABC_LIB" "$FORGE_DEPS" >xtty.roots
-awk -v owned=1 -v trace=xtty.trace -v arch="$arch" -v out="$out" -v sys="$CRABC_LIB" -v lib="$FORGE_DEPS" \
+awk -v diagnostic="$diagnostic" -v owned=1 -v trace=xtty.trace -v arch="$arch" -v out="$out" -v sys="$CRABC_LIB" -v lib="$FORGE_DEPS" \
     -f "$OLDPWD/scripts/crabc-closure.awk" - xtty.trace xtty.map <xtty.elf >xtty.inputs
 sha256sum xtty xtty.map xtty.trace xtty.inputs xtty.roots >xtty.sha256

@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: laputa-systems/buildlib/setup@v0.17.0
         with:
-          tools: zig
+          tools: zig forge
           lock: .github/tools.lock.json
       - name: Restore and save the engine
         uses: actions/cache@v6.1.0
@@ -98,6 +98,8 @@ jobs:
       - name: Test
         run: make test-linux
       - name: Qualify
+        env:
+          QUALIFY_OWNED: "1"
         run: make qualify
       - name: Keep the frames of terminals that differ
         if: ${{ failure() }}
