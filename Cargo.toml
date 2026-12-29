@@ -11,3 +11,9 @@ publish = false
 [workspace.dependencies]
 xtty-engine = { path = "crates/engine" }
 xtty-shader = { path = "crates/shader" }
+
+[patch.crates-io]
+wayland-backend = { git = "https://github.com/laputa-systems/wayland-rs", rev = "f43651b3069749f269b13b3d0994171be947f4ed" }
+wayland-client = { git = "https://github.com/laputa-systems/wayland-rs", rev = "f43651b3069749f269b13b3d0994171be947f4ed" }
+wayland-server = { git = "https://github.com/laputa-systems/wayland-rs", rev = "f43651b3069749f269b13b3d0994171be947f4ed" }
+wayland-scanner = { git = "https://github.com/laputa-systems/wayland-rs", rev = "f43651b3069749f269b13b3d0994171be947f4ed" }
