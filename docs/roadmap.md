@@ -24,6 +24,11 @@ on hardware before any replacement.
 
 ### Owned Linux qualification
 
+Both native Linux jobs require the owned comparison. Buildlib installs
+the [matched Forge release](https://github.com/laputa-systems/forge/releases/tag/release-573da094b364e94164812d646f507bb4339048d9)
+from `.github/tools.lock.json`. The Linux archives include both Crabc
+profiles. The ordinary build still defaults to musl.
+
 Use `QUALIFY_OWNED=1 make qualify ARCH=aarch64` or set `ARCH=x86_64`
 on the corresponding native Linux host with the locked Buildlib Forge and
 Zig installations on PATH. `FORGE_ROOT` and `LINUX_ZIG_ROOT` can name
