@@ -23,7 +23,9 @@ trap 'interrupt HUP' HUP
 arch=$(uname -m)
 owned=0
 trace=/dev/null
-if [ "${1:-}" = --forge ]; then
+diagnostic=0
+if [ "${1:-}" = --forge-unwind ]; then diagnostic=1; fi
+if [ "${1:-}" = --forge ] || [ "$diagnostic" = 1 ]; then
     owned=1
     out=${2:-$target/forge}
     trace=$out/xtty.trace
@@ -40,9 +42,19 @@ else
 fi
 (cd "$out" && sha256sum -c xtty.sha256)
 sh scripts/check-pie.sh "$out/xtty"
+if [ "$diagnostic" = 1 ]; then
+    status=0
+    RUST_BACKTRACE=1 "$out/xtty" --version >/dev/full 2>"$work/panic" || status=$?
+    if [ "$status" != 101 ] || ! grep -q 'failed printing to stdout' "$work/panic" ||
+        ! grep -q 'stack backtrace:' "$work/panic"; then
+        cat "$work/panic" >&2
+        echo "expected panic diagnostics and status 101, got $status" >&2
+        exit 1
+    fi
+fi
 LC_ALL=C readelf -hWrs "$out/xtty" >"$work/elf"
 audit() {
-    LC_ALL=C awk -v trace="$trace" -v owned="$owned" -v arch="$arch" -v out="$root" -v sys="$sys" -v lib="$lib" \
+    LC_ALL=C awk -v diagnostic="$diagnostic" -v trace="$trace" -v owned="$owned" -v arch="$arch" -v out="$root" -v sys="$sys" -v lib="$lib" \
         -f scripts/crabc-closure.awk - "$trace" "$out/xtty.map" "$work/extra" <"$work/elf"
 }
 : >"$work/extra"
@@ -61,7 +73,7 @@ if [ "$owned" = 1 ]; then
     done
     trace=$out/xtty.trace
 fi
-for input in "$root/libexample.rlib(helper.o)" "$root/libexample-1a.rlib(other-2b.other.3c-cgu.0.rcgu.o)" "$sys/libgcc.a(helper.o)" /usr/lib/crti.o; do
+for input in "$sys/libcrabc-unwind.a(foreign.o)" "$sys/libunwind.a(unwind.o)" "$root/libexample.rlib(helper.o)" "$root/libexample-1a.rlib(other-2b.other.3c-cgu.0.rcgu.o)" "$sys/libgcc.a(helper.o)" /usr/lib/crti.o; do
     printf '0 0 4 4 %s:(.text)\n' "$input" >"$work/extra"
     if audit >/dev/null; then
         echo "accepted unexpected object $input" >&2

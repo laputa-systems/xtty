@@ -29,11 +29,17 @@ on the corresponding native Linux host with the locked Buildlib Forge and
 Zig installations on PATH. `FORGE_ROOT` and `LINUX_ZIG_ROOT` can name
 extracted installations. The Linux Zig executable must run in Alpine.
 
-The harness verifies the installed plugin and abort sysroot, then builds
-XTTY and the software Ghostty program from the revision in `engine.lock`.
-The Sway judge compares those exact executables with the frozen oracle,
+The harness verifies the installed plugin and both sysroots. It builds
+XTTY and the software Ghostty program with immediate abort, using the
+engine revision in `engine.lock`. A third candidate builds XTTY with
+`FORGE_CRABC_PROFILE=crabc-unwind` and the matching `FORGE_SYSROOT`.
+Its link must include Rust panic recovery and Crabc's Rust unwinder.
+Printing the version to `/dev/full` must produce a panic message, a
+backtrace and status 101. Forge tests recovery and cleanup separately.
+
+The Sway judge compares all three executables with the frozen oracle,
 foot and both ordinary builds. It checks executable and link evidence
-hashes before and after use. The XTTY candidate also runs the static PIE,
+hashes before and after use. Both XTTY candidates also run the static PIE,
 negative link, PTY, headless and Sway tests. The size lines report bytes
 as linked and compressed with gzip at level 9. They include differences in
 the build profiles and do not isolate the cost of a single library.
@@ -75,10 +81,8 @@ On native arm64 and native x86-64 each passed the tests in step 4, and agreed
 with the oracle, Ghostty and the musl build on all 140 cases and 65 frames.
 `judge.rs` lists the allowed differences. The closure holds Rust, the Rust
 allocator and the 2 expected Zig engine objects, with no C allocator or
-unwinder. Both native builds now pass the six-terminal comparison on each
-architecture. Physical audio and display and longer lifecycle testing remain
-open. The terminal candidates still use immediate abort. Forge separately
-checks the diagnostic sysroot with the Crabc Rust unwinder.
+unwinder. The immediate-abort builds passed on both native architectures.
+Physical audio and display and longer lifecycle testing remain open.
 
 ### Terminal status
 
