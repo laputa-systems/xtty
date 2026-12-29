@@ -27,7 +27,18 @@ on hardware before any replacement.
 Both native Linux jobs require the owned comparison. Buildlib installs
 the [matched Forge release](https://github.com/laputa-systems/forge/releases/tag/release-573da094b364e94164812d646f507bb4339048d9)
 from `.github/tools.lock.json`. The Linux archives include both Crabc
-profiles. The ordinary build still defaults to musl.
+profiles. On native Alpine with the locked Zig and Forge packages and rustup's
+llvm-tools component, set `FORGE_ROOT` to the extracted Forge directory.
+`make build-linux` builds the diagnostic Crabc profile in a fresh
+`target/forge` directory. Set `OUT` to another new directory for a repeat.
+`FORGE_CRABC_PROFILE=crabc-abort` selects immediate abort.
+`make build-musl` remains the production rollback.
+
+After a successful owned comparison, copy either
+`.work/qualify-$ARCH/ghostty-rc` or `.work/qualify-$ARCH/xtty-rc` to its own
+prefix before running qualification again. Verify with `sha256sum -c SHA256SUMS`
+from that prefix. Run `bin/ghostty-rc -e COMMAND` or `bin/xtty-rc COMMAND`.
+Each prefix carries its own compiled terminfo. No system install is required.
 
 Use `QUALIFY_OWNED=1 make qualify ARCH=aarch64` or set `ARCH=x86_64`
 on the corresponding native Linux host with the locked Buildlib Forge and
@@ -72,7 +83,7 @@ uses C mimalloc and libunwind. Keep the ordinary musl build as the comparator.
    sysroot, engine pin, map, linker trace, object inventory and digests.
    For cross builds transfer `xtty`, `xtty.map`, `xtty.trace`, `xtty.inputs`,
    `xtty.roots` and `xtty.sha256` into the target's `target/forge`.
-4. In native Alpine with the Sway test dependencies run `make build-linux`
+4. In native Alpine with the Sway test dependencies run `make build-musl`
    then `sh scripts/test-crabc.sh --forge`. The test checks the exact binary
    before and after PTY signal, reference frame, headless and Sway tests.
    It also rejects an injected discarded C allocator.
@@ -123,7 +134,7 @@ Run `make test-crabc` with the Sway dependencies from `scripts/test-container.sh
 
 ## Pinned starting inputs
 
-On native Alpine aarch64 or x86_64 with the pinned toolchain, GCC and binutils, use `make build-linux` for the release candidate. The executable and link map are in `target/release` or the Cargo target directory. Plain Cargo builds on aarch64 select a fixed load address even with position-independent Rust code. The build target gives GCC the pinned Rust musl directory and requests static PIE. It checks the startup objects and runtime archives in the map, requires PIE, RELRO, immediate binding and a non-executable stack and rejects an interpreter, dynamic dependencies or text relocations. Remove the startup override when the pinned compiler selects the correct musl objects itself. This is still a musl qualification build.
+On native Alpine aarch64 or x86_64 with the pinned toolchain, GCC and binutils, use `make build-musl` for the rollback build. The executable and link map are in `target/release` or the Cargo target directory. Plain Cargo builds on aarch64 select a fixed load address even with position-independent Rust code. The build target gives GCC the pinned Rust musl directory and requests static PIE. It checks the startup objects and runtime archives in the map, requires PIE, RELRO, immediate binding and a non-executable stack and rejects an interpreter, dynamic dependencies or text relocations. Remove the startup override when the pinned compiler selects the correct musl objects itself. This is still a musl qualification build.
 
 `profile.sha256` fixes the font, sound pack, palette, GLSL and pretranslated Metal inputs for both candidates. From the Ghostty checkout at `engine.lock`, run `sha256sum -c /path/to/xtty/profile.sha256`. Fresh builds verify these files before compiling. A changed or missing manifest in the engine cache forces a rebuild. Compare changed assets with the personal files and repeat the frame and audio checks before updating the hashes.
 

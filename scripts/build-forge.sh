@@ -2,6 +2,16 @@
 # Cross-build with a qualified Forge runtime profile in a new output directory.
 set -eu
 export LC_ALL=C
+if [ -z "${FORGE:-}" ]; then
+    FORGE=${FORGE_ROOT:?set FORGE_ROOT to the locked Buildlib Forge installation}
+    export FORGE_CRABC_PROFILE="${FORGE_CRABC_PROFILE:-crabc-unwind}"
+    TARGET=$(rustc --print host-tuple)
+    export TARGET
+    PLUGIN=$FORGE/lib/librustc_codegen_forge.so
+    FORGE_SYSROOT=$FORGE/runtime/$FORGE_CRABC_PROFILE
+    (cd "$FORGE" && sha256sum -c runtime/SHA256SUMS)
+    (cd "$FORGE_SYSROOT" && sha256sum -c SHA256SUMS)
+fi
 case ${TARGET:-} in
     aarch64-unknown-linux-musl|x86_64-unknown-linux-musl) arch=${TARGET%%-*} ;;
     *) echo "expected a Linux musl TARGET" >&2; exit 1 ;;
@@ -26,7 +36,8 @@ ENGINE_TARGET="$arch-linux-musl" sh scripts/engine.sh
 revision=$(cat engine.lock)
 export XTTY_ENGINE_DIR="$PWD/.work/engine/$revision-$arch-linux-musl"
 
-mkdir "${1:?expected a fresh output directory}"
+mkdir -p "$(dirname "${1:?expected a fresh output directory}")"
+mkdir "$1"
 dest=$(cd "$1" && pwd)
 export CARGO_TARGET_DIR="$dest/target"
 out=$CARGO_TARGET_DIR/$TARGET/release

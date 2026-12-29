@@ -102,3 +102,18 @@ if ! /target/debug/qualify judge oracle foot ghostty xtty $forge $owned_ghostty 
 	exit 1
 fi
 echo "qualify: $(($(wc -l <xtty) - 1)) cases and $(find xtty.frames -type f | wc -l) frames agree"
+if [ "$diagnostic" ]; then
+	for app in ghostty xtty; do
+		dir="/output/$app-rc"
+		mkdir -p "$dir/bin" "$dir/share/terminfo"
+		case $app in
+			ghostty) binary=/owned-ghostty/ghostty; info=+show-terminfo ;;
+			xtty) binary=/diagnostic/xtty; info=--terminfo ;;
+		esac
+		cp "$binary" "$dir/bin/$app-rc"
+		"$binary" "$info" >"$dir/share/xterm-ghostty.info"
+		tic -x -o "$dir/share/terminfo" "$dir/share/xterm-ghostty.info"
+		infocmp -x -A "$dir/share/terminfo" xterm-ghostty >/dev/null
+		(cd "$dir" && sha256sum bin/* share/*.info share/terminfo/*/* >SHA256SUMS)
+	done
+fi

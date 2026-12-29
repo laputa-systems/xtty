@@ -1,4 +1,4 @@
-.PHONY: engine build build-linux build-crabc test-crabc lint test test-linux qualify bundle
+.PHONY: engine build build-linux build-musl build-crabc test-crabc lint test test-linux qualify bundle
 
 engine:
 	sh scripts/engine.sh
@@ -6,13 +6,16 @@ engine:
 build: engine
 	cargo build --workspace
 
-build-linux: engine
+build-linux:
+	sh scripts/build-forge.sh "$(or $(OUT),target/forge)"
+
+build-musl: engine
 	sh scripts/build-linux.sh
 
 build-crabc: engine
 	sh scripts/build-crabc.sh
 
-test-crabc: build-linux build-crabc
+test-crabc: build-musl build-crabc
 	sh scripts/test-crabc.sh
 
 lint: engine
