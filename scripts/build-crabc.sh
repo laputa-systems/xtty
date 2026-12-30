@@ -3,11 +3,11 @@ set -eu
 export LC_ALL=C
 lib=$(rustc --print target-libdir)
 case "$lib" in
-    */aarch64-unknown-linux-musl/lib) arch=aarch64; hash=e1485cdb1f4b4d5ba46057520ad57aedffcbc3b4df3677729064b1189d339d1f ;;
-    */x86_64-unknown-linux-musl/lib) arch=x86_64; hash=313290822e228acd2decb339f97a7a994ba26d592451bac9305b561eda9db912 ;;
+    */aarch64-unknown-linux-musl/lib) arch=aarch64; hash=c3aee4fa92a7c41d6ff844d2c5fcdf6f07d176627a54e227dfbc3bad225ac6a9 ;;
+    */x86_64-unknown-linux-musl/lib) arch=x86_64; hash=f71ca9c5ab44dbc151fcfc5541214d9066946088128bac1be0945d1b9c1a6297 ;;
     *) echo "build-crabc: use native aarch64 or x86_64 Alpine" >&2; exit 1 ;;
 esac
-release='release-68c0a7d5c889d92267567d6aec0bfbe660ef5e1c'
+release='release-9e3b3d6cb8670098d07a99885dc77a82e5821e3d'
 name=crabc-static-$arch-unknown-linux-musl
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/crabc"
 mkdir -p "$CARGO_TARGET_DIR/release"
