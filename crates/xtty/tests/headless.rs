@@ -43,6 +43,22 @@ fn a_command_or_the_login_shell_draws_a_frame() {
     assert_eq!(green, blue);
 }
 
+#[test]
+fn a_capture_has_no_window_to_place() {
+    let output = env::temp_dir().join(format!("xtty-windowed-{}.ppm", process::id()));
+    let refused = Command::new(env!("CARGO_BIN_EXE_xtty"))
+        .args(["--windowed", "--headless"])
+        .arg(&output)
+        .args(["--", "/bin/true"])
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("--headless"));
+    assert!(!output.exists());
+    let help = Command::new(env!("CARGO_BIN_EXE_xtty")).arg("--help").output().unwrap();
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--windowed"));
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn runtime_shader_changes_metal_pixels_and_reports_invalid_glsl() {

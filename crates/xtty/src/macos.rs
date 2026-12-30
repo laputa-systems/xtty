@@ -26,6 +26,8 @@ use objc2_foundation::{
 use objc2_quartz_core::{CALayer, CATransaction};
 use xtty_engine::{Action, Button, Engine, Error, Features, Geometry, Key, KeySound, Mods, Pointer};
 
+use crate::Placement;
+
 /// Accessibility clients ask for the same text many times in a row.
 const TEXT_LIFETIME: Duration = Duration::from_millis(500);
 
@@ -767,7 +769,7 @@ pub fn open(
 }
 
 /// Shows `command` in a window until it exits or the user closes it.
-pub fn run(mtm: MainThreadMarker, command: &[&str], features: Features) -> Result<(), Error> {
+pub fn run(mtm: MainThreadMarker, command: &[&str], features: Features, placement: Placement) -> Result<(), Error> {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     app.setMainMenu(Some(&menu(mtm)));
@@ -789,7 +791,9 @@ pub fn run(mtm: MainThreadMarker, command: &[&str], features: Features) -> Resul
     window.makeKeyAndOrderFront(None);
     #[expect(deprecated, reason = "activate() only asks the active app to yield, so a shell launch stays behind it")]
     app.activateIgnoringOtherApps(true);
-    window.toggleFullScreen(None);
+    if placement == Placement::FullScreen {
+        window.toggleFullScreen(None);
+    }
     app.run();
     if let Some(monitor) = monitor {
         // SAFETY: this is the monitor added above, removed once.

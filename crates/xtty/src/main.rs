@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 use std::{env, fs, io, thread};
 
+use xtty::Placement;
 use xtty_engine::{Engine, Features, Geometry};
 
 #[cfg(target_os = "macos")]
@@ -13,11 +14,14 @@ const USAGE: &str = "usage: xtty [--] [COMMAND [ARG...]]
        xtty --version
        xtty --terminfo
        xtty --still [--] [COMMAND [ARG...]]
+       xtty --windowed [--still] [--] [COMMAND [ARG...]]
        xtty --headless OUT.ppm [--] [COMMAND [ARG...]]
 
 Runs COMMAND, or your login shell, in a terminal window. With
 --headless, waits for it to exit and writes its last frame to OUT.ppm instead.
 --still opens the window without sound or the screen effect.
+--windowed opens an ordinary window instead of a full-screen one, so that a
+tiling desktop can place it.
 --terminfo prints the terminal description; install it with
 `xtty --terminfo | tic -x -`.";
 
@@ -41,7 +45,7 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             #[cfg(target_os = "macos")]
             println!(
-                "\nUse {} before COMMAND, --still or --headless.\n\
+                "\nUse {} before COMMAND, --still, --windowed or --headless.\n\
                  Supply a ShaderToy mainImage fragment in a UTF-8 file up to 4 MiB.\n\
                  Animation defaults to focused windows (true) and static captures (false).\n\
                  Use always to keep animating in the background.\n\
@@ -74,7 +78,7 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let (args, animation) = match args {
         [shader::ANIMATION, mode, rest @ ..] => {
             let Some((_, animation)) = shader::MODES.into_iter().find(|(name, _)| name == mode) else {
-                eprintln!("xtty: expected {} before COMMAND, --still or --headless", shader::usage());
+                eprintln!("xtty: expected {} before COMMAND, --still, --windowed or --headless", shader::usage());
                 return Ok(ExitCode::from(2));
             };
             (rest, Some(animation))
@@ -86,8 +90,12 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
         [shader::FILE, path, rest @ ..] => (rest, Some(*path)),
         _ => (args, None),
     };
+    let (args, placement) = match args {
+        ["--windowed", rest @ ..] => (rest, Placement::Windowed),
+        _ => (args, Placement::FullScreen),
+    };
     let (args, output, features) = match args {
-        ["--headless", output, rest @ ..] => (rest, Some(output), Features::NONE),
+        ["--headless", output, rest @ ..] if placement == Placement::FullScreen => (rest, Some(output), Features::NONE),
         ["--still", rest @ ..] => (rest, None, Features::NONE),
         _ => (args, None, Features::ALL),
     };
@@ -114,20 +122,20 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
     if let Some(path) = output {
         fs::write(path, capture(command, features)?)?;
     } else {
-        window(command, features)?;
+        window(command, features, placement)?;
     }
     Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(target_os = "macos")]
-fn window(command: &[&str], features: Features) -> Result<(), Box<dyn std::error::Error>> {
+fn window(command: &[&str], features: Features, placement: Placement) -> Result<(), Box<dyn std::error::Error>> {
     let mtm = objc2::MainThreadMarker::new().expect("main runs on the main thread");
-    Ok(xtty::macos::run(mtm, command, features)?)
+    Ok(xtty::macos::run(mtm, command, features, placement)?)
 }
 
 #[cfg(target_os = "linux")]
-fn window(command: &[&str], features: Features) -> Result<(), Box<dyn std::error::Error>> {
-    xtty::wayland::run(&wayland_client::Connection::connect_to_env()?, command, features)
+fn window(command: &[&str], features: Features, placement: Placement) -> Result<(), Box<dyn std::error::Error>> {
+    xtty::wayland::run(&wayland_client::Connection::connect_to_env()?, command, features, placement)
 }
 
 fn capture(command: &[&str], features: Features) -> Result<Vec<u8>, Box<dyn std::error::Error>> {

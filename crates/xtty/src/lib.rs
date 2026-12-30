@@ -13,6 +13,13 @@ mod keyboard;
 #[cfg(target_os = "linux")]
 pub mod wayland;
 
+/// How the window first appears.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    FullScreen,
+    Windowed,
+}
+
 /// The terminfo database with an entry for this terminal: the one in the
 /// application bundle on macOS, the one beside the program or the system's on
 /// Linux. None when nothing installed one.
