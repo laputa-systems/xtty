@@ -25,6 +25,7 @@ use wayland_server::protocol::{
     wl_pointer, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_server::{Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource, WEnum};
+use xtty::Placement;
 use xtty_engine::Features;
 
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -384,7 +385,7 @@ fn input_reaches_the_child() {
 
     // The title says the child is ready to read raw bytes.
     let script = r#"stty raw -echo; printf '\033[2J\033[Hcopy me\r\n\033[48;2;10;200;30m    \033[0m\033]2;ready\a'; exec cat > "$0""#;
-    run(client, &["/bin/sh", "-c", script, output.to_str().unwrap()], true, compositor);
+    run(client, &["/bin/sh", "-c", script, output.to_str().unwrap()], Placement::FullScreen, compositor);
     fs::remove_file(&output).unwrap();
 }
 
@@ -406,14 +407,14 @@ fn a_plain_compositor_is_enough() {
         compositor.wait_for_exit();
     };
     let script = r"stty raw -echo; printf '\033[48;2;10;200;30m    \033[0m'; dd bs=1 count=1 >/dev/null 2>&1";
-    run(client, &["/bin/sh", "-c", script], false, compositor);
+    run(client, &["/bin/sh", "-c", script], Placement::Windowed, compositor);
 }
 
-fn run(stream: UnixStream, command: &[&str], full_screen: bool, compositor: impl FnOnce() + Send) {
+fn run(stream: UnixStream, command: &[&str], placement: Placement, compositor: impl FnOnce() + Send) {
     thread::scope(|scope| {
         let compositor = scope.spawn(compositor);
         let connection = wayland_client::Connection::from_socket(stream).unwrap();
-        let result = xtty::wayland::run(&connection, command, Features::NONE, full_screen);
+        let result = xtty::wayland::run(&connection, command, Features::NONE, placement);
         drop(connection);
         if let Err(error) = &result {
             eprintln!("the window failed: {error}");

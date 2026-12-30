@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 use std::{env, fs, io, thread};
 
+use xtty::Placement;
 use xtty_engine::{Engine, Features, Geometry};
 
 #[cfg(target_os = "macos")]
@@ -89,12 +90,12 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
         [shader::FILE, path, rest @ ..] => (rest, Some(*path)),
         _ => (args, None),
     };
-    let (args, full_screen) = match args {
-        ["--windowed", rest @ ..] => (rest, false),
-        _ => (args, true),
+    let (args, placement) = match args {
+        ["--windowed", rest @ ..] => (rest, Placement::Windowed),
+        _ => (args, Placement::FullScreen),
     };
     let (args, output, features) = match args {
-        ["--headless", output, rest @ ..] if full_screen => (rest, Some(output), Features::NONE),
+        ["--headless", output, rest @ ..] if placement == Placement::FullScreen => (rest, Some(output), Features::NONE),
         ["--still", rest @ ..] => (rest, None, Features::NONE),
         _ => (args, None, Features::ALL),
     };
@@ -121,20 +122,20 @@ fn launch(args: &[&str]) -> Result<ExitCode, Box<dyn std::error::Error>> {
     if let Some(path) = output {
         fs::write(path, capture(command, features)?)?;
     } else {
-        window(command, features, full_screen)?;
+        window(command, features, placement)?;
     }
     Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(target_os = "macos")]
-fn window(command: &[&str], features: Features, full_screen: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn window(command: &[&str], features: Features, placement: Placement) -> Result<(), Box<dyn std::error::Error>> {
     let mtm = objc2::MainThreadMarker::new().expect("main runs on the main thread");
-    Ok(xtty::macos::run(mtm, command, features, full_screen)?)
+    Ok(xtty::macos::run(mtm, command, features, placement)?)
 }
 
 #[cfg(target_os = "linux")]
-fn window(command: &[&str], features: Features, full_screen: bool) -> Result<(), Box<dyn std::error::Error>> {
-    xtty::wayland::run(&wayland_client::Connection::connect_to_env()?, command, features, full_screen)
+fn window(command: &[&str], features: Features, placement: Placement) -> Result<(), Box<dyn std::error::Error>> {
+    xtty::wayland::run(&wayland_client::Connection::connect_to_env()?, command, features, placement)
 }
 
 fn capture(command: &[&str], features: Features) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
