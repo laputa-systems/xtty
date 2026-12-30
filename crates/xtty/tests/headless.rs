@@ -43,6 +43,24 @@ fn a_command_or_the_login_shell_draws_a_frame() {
     assert_eq!(green, blue);
 }
 
+/// A desktop starts terminals with nothing else in the environment to say that a person asked for one here.
+#[test]
+fn a_command_starts_in_the_directory_of_the_terminal() {
+    let directory = env::temp_dir().join(format!("xtty-directory-{}", process::id()));
+    fs::create_dir(&directory).unwrap();
+    let directory = directory.canonicalize().unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_xtty"))
+        .args(["--headless", "frame.ppm", "--", "/bin/sh", "-c", "pwd > started"])
+        .current_dir(&directory)
+        .env_remove("TERM_PROGRAM")
+        .status()
+        .unwrap();
+    let started = fs::read_to_string(directory.join("started"));
+    fs::remove_dir_all(&directory).unwrap();
+    assert!(status.success());
+    assert_eq!(Path::new(started.unwrap().trim_end()), directory);
+}
+
 #[test]
 fn a_capture_has_no_window_to_place() {
     let output = env::temp_dir().join(format!("xtty-windowed-{}.ppm", process::id()));
