@@ -56,11 +56,11 @@ const CONFIRM_TITLE: &str = "This text could run a command. Paste again to confi
 const TEXT_TYPES: [&str; 5] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
 
 /// Runs `command` in a window until it exits or the window closes.
-pub fn run(connection: &Connection, command: &[&str], features: Features) -> Result<(), Failure> {
+pub fn run(connection: &Connection, command: &[&str], features: Features, full_screen: bool) -> Result<(), Failure> {
     let (globals, mut queue) = registry_queue_init::<Window>(connection)?;
     let handle = queue.handle();
     let wakeup = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
-    let mut window = Window::new(&globals, &handle, command, features, Arc::clone(&wakeup))?;
+    let mut window = Window::new(&globals, &handle, command, features, full_screen, Arc::clone(&wakeup))?;
     loop {
         queue.dispatch_pending(&mut window)?;
         window.update(&handle)?;
@@ -224,6 +224,7 @@ impl Window {
         handle: &QueueHandle<Self>,
         command: &[&str],
         features: Features,
+        full_screen: bool,
         wakeup: Arc<OwnedFd>,
     ) -> Result<Self, Failure> {
         let compositor: wl_compositor::WlCompositor = globals.bind(handle, 4..=6, ())?;
@@ -250,7 +251,9 @@ impl Window {
         let toplevel = shell.get_xdg_surface(&surface, handle, ()).get_toplevel(handle, ());
         toplevel.set_app_id(APP_ID.into());
         toplevel.set_title(APP_ID.into());
-        toplevel.set_fullscreen(None);
+        if full_screen {
+            toplevel.set_fullscreen(None);
+        }
         let viewport = viewporter.map(|viewporter| viewporter.get_viewport(&surface, handle, ()));
         // A fractional buffer needs a viewport to map it onto the surface.
         let fractional = fractional.filter(|_| viewport.is_some());
