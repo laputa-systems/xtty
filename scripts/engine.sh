@@ -7,7 +7,17 @@ root=$(dirname "$0")/..
 cd "$root"
 
 revision=$(cat engine.lock)
-prefix=$PWD/.work/engine/$revision${ENGINE_TARGET:+-$ENGINE_TARGET}
+suffix=${ENGINE_TARGET:+-$ENGINE_TARGET}
+baseline=
+host_os=$(uname -s)
+if [ -n "${ENGINE_TARGET:-}" ]; then
+    baseline=1
+elif [ "$host_os" = Linux ]; then
+    arch=$(uname -m)
+    suffix=-native-linux-$arch-baseline
+    baseline=1
+fi
+prefix=$PWD/.work/engine/$revision$suffix
 source=$PWD/.work/ghostty
 profile=$PWD/profile.sha256
 
@@ -44,7 +54,7 @@ git -C "$source" checkout -q --detach "$revision"
 cd "$source"
 sha256sum -c "$profile"
 zig build -Dapp-runtime=host \
-	${ENGINE_TARGET:+"-Dtarget=$ENGINE_TARGET" -Dcpu=baseline} \
+	${ENGINE_TARGET:+"-Dtarget=$ENGINE_TARGET"} ${baseline:+-Dcpu=baseline} \
 	-Doptimize="${ENGINE_OPTIMIZE:-ReleaseSafe}" --prefix "$staging"
 check_engine_archive "$staging/lib/libghostty-engine.a"
 cp "$profile" "$staging/share/profile.sha256"

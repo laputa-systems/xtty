@@ -23,6 +23,19 @@ unset ENGINE_TARGET
 archive=$lib/libghostty-engine.a
 touch "$fixture/ghostty_zcu.o" "$fixture/compiler_rt.o" "$fixture/ext.o"
 zig ar rc "$archive" "$fixture/ghostty_zcu.o" "$fixture/compiler_rt.o"
+host_os=$(uname -s)
+if [ "$host_os" = Linux ]; then
+    if GHOSTTY_REPO="$PWD/$fixture/missing" sh "$fixture/scripts/engine.sh" >"$fixture/log" 2>&1; then
+        echo "native Linux reused an engine built without a baseline CPU" >&2
+        exit 1
+    fi
+    arch=$(uname -m)
+    lib=$fixture/.work/engine/fixture-native-linux-$arch-baseline/lib
+    mkdir -p "$lib" "$lib/../share"
+    cp profile.sha256 "$lib/../share/"
+    archive=$lib/libghostty-engine.a
+    zig ar rc "$archive" "$fixture/ghostty_zcu.o" "$fixture/compiler_rt.o"
+fi
 sh "$fixture/scripts/engine.sh"
 zig ar r "$archive" "$fixture/ext.o"
 expect_rejection() {
