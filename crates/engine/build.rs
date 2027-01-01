@@ -12,7 +12,13 @@ fn main() {
         Some(dir) => PathBuf::from(dir),
         None => {
             let revision = std::fs::read_to_string(&lock).expect("engine.lock is readable");
-            root.join(".work/engine").join(revision.trim())
+            let suffix = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+                let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target architecture");
+                format!("-native-linux-{arch}-baseline")
+            } else {
+                String::new()
+            };
+            root.join(".work/engine").join(format!("{}{suffix}", revision.trim()))
         }
     };
     let archive = dir.join("lib/libghostty-engine.a");
