@@ -42,7 +42,7 @@ on hardware before any replacement.
 ### Owned Linux qualification
 
 Both native Linux jobs require the owned comparison. Buildlib installs
-the [matched Forge release](https://github.com/laputa-systems/forge/releases/tag/release-573da094b364e94164812d646f507bb4339048d9)
+the [matched Forge release](https://github.com/laputa-systems/forge/releases/tag/release-8a53f9c19502ecdcd66df74bcfd7b5deb81831bf)
 from `.github/tools.lock.json`. The Linux archives include both Crabc
 profiles. On native Alpine with the locked Zig and Forge packages and rustup's
 llvm-tools component, set `FORGE_ROOT` to the extracted Forge directory.
