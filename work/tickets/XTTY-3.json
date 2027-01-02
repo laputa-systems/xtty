@@ -8,7 +8,7 @@
   "title": "Close the XT6 Linux runtime with qualified Rust components",
   "priority": "P1",
   "state": "open",
-  "problem": "The shipped Crabc reference includes C mimalloc and libunwind, while the opt-in Rust allocator and immediate-abort tests do not establish the complete production runtime and unwinding contract.",
+  "problem": "The shipped Crabc reference carries Crabc's Rust allocator but still links LLVM's libunwind, and the immediate-abort tests do not establish the complete production runtime and unwinding contract.",
   "recommendation": "Qualify Rust allocator and unwinder, one CRT and allocator contract, symbols, source provenance and final linkage on both native architectures without ambient C runtime fallback. Retain the musl comparator until the runtime and physical audio gates are satisfied; remove panic symbol localization only when the Crabc static libc keeps its no_std panic handler private.",
   "done_when": [
     "Run make test-crabc and QUALIFY_OWNED=1 make qualify on each native architecture with input traces, link map and hardening checks; prove recovery, panic hooks and unwinding and no C allocator or unwinder in the final closure."

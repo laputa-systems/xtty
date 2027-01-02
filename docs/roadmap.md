@@ -83,8 +83,9 @@ the following procedure.
 The opt-in build for both architectures uses [Crabc](https://github.com/joshuarli/crabc/tree/0b17a4a1e025869a0bcf0f7dce3b596f712d791c/crabc-allocator)
 and [Forge](https://github.com/laputa-systems/forge/tree/38795ef49263aa06a09f7d7f7ea99dce982805b6/scripts/linux).
 The Rust allocator is static-only. Immediate abort skips panic hooks and
-backtraces. The shipped Crabc reference tested by `make test-crabc` still
-uses C mimalloc and libunwind. Keep the ordinary musl build as the comparator.
+backtraces. The shipped Crabc reference tested by `make test-crabc` carries
+the same Rust allocator and still uses LLVM's libunwind. Keep the ordinary
+musl build as the comparator.
 
 1. In the pinned Crabc image for the native architecture follow the allocator
    README and run `python3 -B crabc-allocator/check_static.py --output .work/aarch64/sysroot`,
@@ -103,7 +104,7 @@ uses C mimalloc and libunwind. Keep the ordinary musl build as the comparator.
 4. In native Alpine with the Sway test dependencies run `make build-musl`
    then `sh scripts/test-crabc.sh --forge`. The test checks the exact binary
    before and after PTY signal, reference frame, headless and Sway tests.
-   It also rejects an injected discarded C allocator.
+   It also rejects an injected discarded object.
 5. Run `make qualify ARCH=aarch64 FORGE_BUILD=target/forge`. It adds the exact
    executable to the comparison as a fifth terminal and checks its digests
    before and after. `xtty --still` turns off the sound and the screen effect,
@@ -147,7 +148,7 @@ The current engine pin `08d41c701` compiles Black Phosphor and single-window bin
 
 On native Alpine, `make build-crabc` builds a separate static PIE in `target/crabc/release`. It uses the same Zig archive as `make build-linux`. Set `CRABC_ARCHIVE` to a local copy for offline builds. Both paths check the archive against the architecture-specific SHA-256 in `scripts/build-crabc.sh`. Use the pinned Rust toolchain, GCC, binutils, xz and wget. Rust's LLD supplies the program header layout required by Crabc. GNU ld linked both programs but they exited 127 before main. Remove the panic symbol localization when the published static libc keeps its no_std panic handler private.
 
-Run `make test-crabc` with the Sway dependencies from `scripts/test-container.sh`. It checks ELF hardening, inventories the Crabc link map and verifies executable and evidence digests before and after testing. It rejects foreign archive members, unexpected CRT paths, dynamic imports and non-relative relocations. It then compares the executables, runs a real PTY child with a process-group signal, compares the last frame with musl, and runs the headless and Sway integration tests against the Crabc executable. Keep musl as the default pending physical audio and the owned Linux runtime gate. Inspect `xtty.inputs` alongside `xtty.map` in the release directory. Member names cannot establish source provenance inside LTO objects. Require the Forge compiler and Crabc runtime input traces for release. The Crabc archive includes C mimalloc 3.5.0 and the Rust toolchain supplies libunwind. Qualified Rust replacements are tracked in [XTTY-3](../work/tickets/XTTY-3.json).
+Run `make test-crabc` with the Sway dependencies from `scripts/test-container.sh`. It checks ELF hardening, inventories the Crabc link map and verifies executable and evidence digests before and after testing. It rejects foreign archive members, unexpected CRT paths, dynamic imports and non-relative relocations. It then compares the executables, runs a real PTY child with a process-group signal, compares the last frame with musl, and runs the headless and Sway integration tests against the Crabc executable. Keep musl as the default pending physical audio and the owned Linux runtime gate. Inspect `xtty.inputs` alongside `xtty.map` in the release directory. Member names cannot establish source provenance inside LTO objects. Require the Forge compiler and Crabc runtime input traces for release. The Crabc archive holds no C allocator, and the closure check rejects one. The Rust toolchain supplies libunwind; its qualified Rust replacement is tracked in [XTTY-3](../work/tickets/XTTY-3.json).
 
 ## Pinned starting inputs
 
