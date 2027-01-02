@@ -1,0 +1,29 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-11"
+  },
+  "title": "Owner selects the qualified terminal candidate",
+  "priority": "P2",
+  "state": "open",
+  "problem": "The owner requires the winner to be selected from the paired evidence rather than language preference; neither candidate is the production winner.",
+  "recommendation": "Present XTTY-5 matched measurements and qualification results to the owner; retain both candidates and do not change production pins or publish without separate authority.",
+  "done_when": [
+    "Run make qualify on native Linux and make test on Apple Silicon at the compared revisions; record the owner selection and its supporting matched evidence."
+  ],
+  "scope": [
+    "docs/roadmap.md",
+    "crates/qualify"
+  ],
+  "depends_on": [
+    {
+      "repo": "laputa-systems/xtty",
+      "id": "XTTY-5"
+    }
+  ],
+  "decision_ids": [
+    "XTTY-11/winner"
+  ]
+}

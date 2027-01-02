@@ -1,0 +1,23 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-4"
+  },
+  "title": "Close XT7 qualification coverage gaps",
+  "priority": "P1",
+  "state": "open",
+  "problem": "The independent judge covers 140 cases and 65 frames but not mouse, clipboard or other applications; real input methods, trackpad, layouts and long lifecycle coverage remain unproven.",
+  "recommendation": "Extend the independent comparator with synthetic or authorized mouse and clipboard trust, real input methods and applications including tmux copy/search, ish/XSH, Vim, SSH and fleet TUIs. Preserve the immutable oracle, exact state and response checks, fixed pixel tolerances and independent protocol assertions; add seeded fuzz, split chunks, randomized resize, backpressure, reaping, repeated teardown, long-run resource bounds, audio timing and negative controls. Minimize and rerun counterexamples. No unexplained P0/P1 bugs, differences or required skips.",
+  "done_when": [
+    "Run make qualify on both Linux architectures with the expanded cases and make test on macOS; record real Linux input method, trackpad and application checks on native hosts, with no unexplained differences or required skips. The final on-screen macOS VoiceOver and input check remains owner-only in XTTY-2."
+  ],
+  "scope": [
+    "crates/qualify",
+    "crates/xtty/tests",
+    "scripts/qualify.sh",
+    "docs/roadmap.md"
+  ],
+  "depends_on": []
+}

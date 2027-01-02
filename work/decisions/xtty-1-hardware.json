@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "XTTY-1/hardware",
+  "repo": "laputa-systems/xtty",
+  "question": "Keep Linux physical hardware proof on hold until hardware is available.",
+  "kind": "hold",
+  "options": [],
+  "reason": "The owner decided 2026-12-27 that CRT latency, audible ALSA and physical display wait for hardware and block only a Linux release.",
+  "risk": "Emulation cannot demonstrate physical latency, sound or display.",
+  "recommendation": null,
+  "blocked": [
+    {
+      "repo": "laputa-systems/xtty",
+      "id": "XTTY-1"
+    }
+  ],
+  "evidence": [
+    {
+      "ref": "docs/roadmap.md:121-125",
+      "revision": "7ede7d3b01d932a56801f36c82738c917cdb9f71",
+      "status": "ready"
+    }
+  ],
+  "prerequisites": [],
+  "answers": [],
+  "fulfillment": []
+}

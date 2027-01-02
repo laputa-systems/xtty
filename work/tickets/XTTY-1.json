@@ -1,0 +1,27 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-1"
+  },
+  "title": "Prove Linux behavior on physical hardware",
+  "priority": "P1",
+  "state": "open",
+  "problem": "The Linux candidate has not been measured for CRT latency or tried with audible ALSA and a physical display. Owner direction 2026-12-27 holds this until hardware exists; it blocks a Linux release only. The 7ede7d3b Linux builds were published as a prerelease on 2027-01-02, not a hardware qualification.",
+  "recommendation": "On a quiet native Linux host measure CRT latency and exercise a physical display and audible ALSA; preserve the release-only hold.",
+  "done_when": [
+    "Run make test-linux and make qualify on each available native architecture and record results; exercise a real display and audible ALSA and measure input-to-frame CRT latency on a quiet host."
+  ],
+  "scope": [
+    "docs/roadmap.md",
+    "scripts/qualify.sh"
+  ],
+  "depends_on": [],
+  "capabilities": [
+    "linux-physical-hardware"
+  ],
+  "decision_ids": [
+    "XTTY-1/hardware"
+  ]
+}

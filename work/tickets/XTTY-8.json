@@ -1,0 +1,22 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-8"
+  },
+  "title": "Complete Linux input and clipboard behavior",
+  "priority": "P2",
+  "state": "open",
+  "problem": "Linux has no dead keys without an input method, scrolls in wheel steps and does not let programs read the clipboard.",
+  "recommendation": "Preserve clipboard trust boundaries while completing child clipboard access and Linux compose and smooth trackpad behavior; check real devices as well as simulated protocol cases.",
+  "done_when": [
+    "Run make test-linux on both architectures and make qualify with clipboard, compose and pointer cases; exercise a real input method and trackpad on native Linux."
+  ],
+  "scope": [
+    "crates/xtty",
+    "crates/qualify",
+    "docs/roadmap.md"
+  ],
+  "depends_on": []
+}

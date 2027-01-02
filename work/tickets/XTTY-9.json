@@ -1,0 +1,26 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-9"
+  },
+  "title": "Qualify the macOS application package",
+  "priority": "P2",
+  "state": "open",
+  "problem": "The local bundle is signed for the build machine only and lacks an icon; package closure and terminfo need native qualification.",
+  "recommendation": "Qualify package closure, terminfo, signing and installation including an icon as appropriate, without publishing or using credentials; leave the final owner screen check to XTTY-2.",
+  "done_when": [
+    "Run make bundle and make test on Apple Silicon; verify package contents, terminfo and signature without an on-screen check. Finder, IME and VoiceOver are reserved for the owner in XTTY-2."
+  ],
+  "scope": [
+    "scripts/bundle-macos.sh",
+    "crates/xtty/Info.plist",
+    "crates/xtty/tests",
+    "docs/roadmap.md"
+  ],
+  "depends_on": [],
+  "capabilities": [
+    "macos-host"
+  ]
+}

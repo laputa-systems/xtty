@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "XTTY-11/winner",
+  "repo": "laputa-systems/xtty",
+  "question": "Select the winner using the qualified paired comparison.",
+  "kind": "action",
+  "options": [],
+  "reason": "The roadmap reserves winner selection for the owner after matched comparison.",
+  "risk": "A premature selection could misrepresent parity and performance.",
+  "recommendation": null,
+  "blocked": [
+    {
+      "repo": "laputa-systems/xtty",
+      "id": "XTTY-11"
+    }
+  ],
+  "evidence": [
+    {
+      "ref": "docs/roadmap.md:191",
+      "revision": "7ede7d3b01d932a56801f36c82738c917cdb9f71",
+      "status": "pending"
+    }
+  ],
+  "prerequisites": [],
+  "answers": [],
+  "fulfillment": []
+}

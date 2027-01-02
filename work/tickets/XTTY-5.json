@@ -1,0 +1,22 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-5"
+  },
+  "title": "Measure XT8 candidates under matched conditions",
+  "priority": "P2",
+  "state": "open",
+  "problem": "Paired comparison has not established feature parity, complete performance and closure costs or a qualified basis for choosing a winner.",
+  "recommendation": "Measure both candidates and the immutable oracle on isolated native hosts with matching assets, features and workloads; record deviations, variance and independent source, dependency and binary closure counts. Preserve the existing threshold of 5% median and 10% p95 outside noise, and no shader-off idle regression. Measure continuously; final paired qualification follows feature parity and complete coverage.",
+  "done_when": [
+    "Run make qualify on both native Linux architectures and make test on Apple Silicon; record matched repeated startup, input-to-frame, scroll, 1080p/4K shader, idle and long-run measurements, build timings, size and closure audits."
+  ],
+  "scope": [
+    "crates/qualify",
+    "scripts/qualify.sh",
+    "docs/roadmap.md"
+  ],
+  "depends_on": []
+}

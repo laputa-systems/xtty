@@ -1,0 +1,27 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-7"
+  },
+  "title": "Build macOS without Xcode or Command Line Tools",
+  "priority": "P1",
+  "state": "open",
+  "problem": "The build still relies on Apple development tools through pkg/macos C imports, zig_objc headers, apple-sdk and metallib. Stuff STUF-328 tracks fleet migration, not XTTY execution.",
+  "recommendation": "Use the existing pinned fleet toolchain and SDK approach for the build closure; identify a real Metal compilation exception rather than hiding an Apple tool dependency.",
+  "done_when": [
+    "On a clean macOS 27 arm64 host without Xcode or Command Line Tools run make test, make lint and make bundle and launch the result; record any required Metal exception."
+  ],
+  "scope": [
+    "scripts",
+    "crates",
+    "Cargo.toml",
+    ".cargo",
+    "docs/roadmap.md"
+  ],
+  "depends_on": [],
+  "capabilities": [
+    "macos-without-developer-tools"
+  ]
+}

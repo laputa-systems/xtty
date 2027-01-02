@@ -1,0 +1,22 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-10"
+  },
+  "title": "Remove the musl startup override when the compiler permits",
+  "priority": "P3",
+  "state": "open",
+  "problem": "Plain Cargo aarch64 builds select a fixed load address and the static musl build overrides startup objects to obtain static PIE.",
+  "recommendation": "Remove the workaround only after the pinned compiler selects correct musl startup objects; keep the exact static PIE, RELRO, immediate binding and non-executable stack checks.",
+  "done_when": [
+    "Run make build-musl and make test-linux on native aarch64 and x86_64; scripts/check-pie.sh and the map checks must pass without the override."
+  ],
+  "scope": [
+    "scripts/build-linux.sh",
+    "scripts/check-pie.sh",
+    "docs/roadmap.md"
+  ],
+  "depends_on": []
+}
