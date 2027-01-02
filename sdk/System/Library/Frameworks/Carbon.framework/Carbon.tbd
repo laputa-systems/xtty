@@ -1,0 +1,13 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos ]
+install-name: '/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon'
+current-version: 170.0
+compatibility-version: 2.0
+exports:
+  - targets: [ arm64-macos ]
+    symbols: [ '_TISCopyCurrentKeyboardLayoutInputSource',
+               '_TISGetInputSourceProperty',
+               '_kTISPropertyInputSourceID',
+               '_kTISPropertyUnicodeKeyLayoutData' ]
+...

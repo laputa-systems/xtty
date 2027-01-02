@@ -1,2 +1,10 @@
 [registries.mycrates]
 index = "sparse+https://crates.17166969.xyz/current/registry/"
+
+# The macOS build links against the committed stubs in sdk/, so it needs no Xcode or Command Line Tools.
+[target.aarch64-apple-darwin]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld64.lld", "-Clink-args=-platform_version macos 11.0 27.2"]
+
+[env]
+SDKROOT = { value = "sdk", relative = true, force = true }
