@@ -3,13 +3,6 @@
 ## Design, results and procedures
 
 [Typed tickets](../work/tickets/) are the sole queue for unfinished work.
-The source before migration is `7ede7d3b01d932a56801f36c82738c917cdb9f71`;
-restore its roadmap and remove these open records to roll back the cutover.
-
-For a local record check use the pinned fleet policy and usr reader checkouts:
-`make check-work FLEET_POLICY_DIR=/path/to/stuff FLEET_WORK_READER_PATH=/path/to/usr/tools/work/work.xsh`.
-This reads records with the fleet runtime; the fleet policy workflow separately
-checks the pinned reader, decision edges and source policy.
 
 ### Hardware trials
 
@@ -133,7 +126,7 @@ Both windows start in full screen, unless `--windowed` comes first, and show the
 
 Owner decisions, 2026-12-27: font rights are settled. The Linux hardware hold and the final owner screen check are preserved in [XTTY-1](../work/tickets/XTTY-1.json) and [XTTY-2](../work/tickets/XTTY-2.json). On 2027-01-02 the owner chose the single embedded font for now. The Linux builds for `7ede7d3b` were published as a prerelease on 2027-01-02; that is not physical hardware qualification.
 
-CI (`.github/workflows/ci.yml`) requires the emulated Darwin shader tests and both native Linux qualifications on product changes and dispatches; work-record-only changes run fleet policy without product tests. Download `terminals-ARCH` for each Linux pair. The main branch requires `gate`. CI publishes no release.
+CI (`.github/workflows/ci.yml`) requires the emulated Darwin shader tests and both native Linux qualifications on pushes to main, pull requests and dispatches. Download `terminals-ARCH` for each Linux pair. The main branch requires `gate`. CI publishes no release.
 
 The first XT6 cut landed at `4b2a2ea` with Ghostty `d857147d81`. The host uses the existing Zig UTF-8, base64 and search routines. Comparing `zig ar t` member basenames against `8d6f955aaf` shows ten fewer objects on each target, including simdutf and Highway. `make engine test` passed on macOS. Both Linux test suites passed and the four terminals agreed on all 138 cases on aarch64 and emulated x86_64. Ghostty's Handoff has the throughput numbers.
 

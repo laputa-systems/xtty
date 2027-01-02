@@ -1,4 +1,4 @@
-.PHONY: engine build build-linux build-musl build-crabc test-crabc lint test test-linux qualify bundle check-work
+.PHONY: engine build build-linux build-musl build-crabc test-crabc lint test test-linux qualify bundle
 
 engine:
 	sh scripts/engine.sh
@@ -33,8 +33,3 @@ qualify:
 
 bundle:
 	sh scripts/bundle-macos.sh target
-
-# Use the pinned fleet policy checkout and its pinned usr reader.
-check-work:
-	@test -n "$(FLEET_POLICY_DIR)" && test -n "$(FLEET_WORK_READER_PATH)"
-	cd "$(FLEET_POLICY_DIR)" && fleet/xsh "$(FLEET_WORK_READER_PATH)" -- snapshot-v2 --source laputa-systems/xtty "$$(git -C "$(CURDIR)" rev-parse HEAD)" "$(CURDIR)/work/tickets" --decisions "$(CURDIR)/work/decisions"
