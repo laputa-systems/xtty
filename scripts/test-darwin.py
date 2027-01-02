@@ -10,7 +10,6 @@ import tempfile
 
 def main():
     launcher = Path(os.environ["MACOS27"]).resolve(strict=True)
-    linker = launcher.parents[1] / "toolchain" / "zigcc"
     target = "aarch64-apple-darwin"
     # rustup ignores --target when installing the implicit workspace pin.
     subprocess.run(["rustup", "toolchain", "install", "--profile", "minimal",
@@ -19,8 +18,6 @@ def main():
     build = subprocess.run(
         ["cargo", "test", "--locked", "-p", "xtty-shader", "--lib", "--target", target,
          "--no-run", "--message-format=json-render-diagnostics"],
-        env=dict(os.environ, MACOSX_DEPLOYMENT_TARGET="27.0",
-                 CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=str(linker)),
         stdout=subprocess.PIPE, text=True, check=True,
     )
     binary, = (item["executable"] for item in map(json.loads, build.stdout.splitlines())

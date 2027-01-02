@@ -1,0 +1,7 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos ]
+install-name: '/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio'
+current-version: 1.0
+compatibility-version: 1.0
+...

@@ -9,6 +9,11 @@
 XTTY is selected for macOS and Laputa Workstation. Retain Ghostty as a
 comparison and keep the static software fallback. OpenGL retirement is
 suspended pending the [native comparison](https://github.com/joshuarli/ghostty/blob/main/docs/roadmap.md#db5i-suspended).
+The macOS build needs no Xcode or Command Line Tools: put the pinned Zig and
+Rust on `PATH`, and use a `make` of your own, because `/usr/bin/make` belongs
+to those tools. `sdk/` holds the link stubs; [Buildlib](https://github.com/laputa-systems/buildlib/blob/main/docs/darwin-sdk.md)
+writes them. Only changing Ghostty's base Metal shaders needs Apple's `metal`
+compiler, and the engine commits its output.
 Soaks are waived. CI runs Darwin shader tests in Darling. Run `make test`,
 `make lint` and `make bundle` on Apple Silicon and verify AppKit, Metal,
 input and audio on hardware. Emulation cannot cover those interfaces.

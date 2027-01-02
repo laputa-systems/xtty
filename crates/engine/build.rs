@@ -39,5 +39,6 @@ fn main() {
         for framework in ["AudioToolbox", "Carbon", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreText", "CoreVideo", "Foundation", "IOSurface", "Metal", "QuartzCore"] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
+        println!("cargo:rustc-link-lib=dylib=objc");
     }
 }

@@ -8,8 +8,8 @@
   "title": "Build macOS without Xcode or Command Line Tools",
   "priority": "P1",
   "state": "open",
-  "problem": "The build still relies on Apple development tools through pkg/macos C imports, zig_objc headers, apple-sdk and metallib. Stuff STUF-328 tracks fleet migration, not XTTY execution.",
-  "recommendation": "Use the existing pinned fleet toolchain and SDK approach for the build closure; identify a real Metal compilation exception rather than hiding an Apple tool dependency.",
+  "problem": "The engine, tests, lint and app bundle build without Apple developer tools on a Mac whose tools are disabled with DEVELOPER_DIR=/nonexistent. That Mac still has the Command Line Tools installed, so no check yet proves it on a clean host. Stuff STUF-328 tracks the clean fleet runner.",
+  "recommendation": "Run the acceptance commands on the clean macOS 27 runner of STUF-328 and launch the bundle there. The one Metal exception is regenerating the engine's base shader library, whose output Ghostty commits.",
   "done_when": [
     "On a clean macOS 27 arm64 host without Xcode or Command Line Tools run make test, make lint and make bundle and launch the result; record any required Metal exception."
   ],
