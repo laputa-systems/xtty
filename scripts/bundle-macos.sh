@@ -36,5 +36,5 @@ mv "$app" "$output/XTTY.app"
 # The release artifact: a ready-to-install bundle, not a disk image.
 mkdir -p "$output/dist"
 COPYFILE_DISABLE=1 tar -cJf "$output/dist/XTTY-aarch64-apple-darwin.tar.xz" -C "$output" XTTY.app
-test "$(tar -tJf "$output/dist/XTTY-aarch64-apple-darwin.tar.xz")" = XTTY.app
+tar -tJf "$output/dist/XTTY-aarch64-apple-darwin.tar.xz" | grep -qx XTTY.app/Contents/MacOS/xtty
 echo "$output/XTTY.app"
