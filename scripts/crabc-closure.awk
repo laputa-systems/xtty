@@ -60,11 +60,9 @@ FILENAME == trace || /:\(/ {
         name = substr(file, length(sys) + 2)
         if (name ~ /^(rcrt1|crti|crtn)\.o$/ && member == "") kind = name
         else if (name == "libc.a" && member ~ /^c\.(c|crabc_core-[a-f0-9]+\.crabc_core)\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o(\.rcgu\.o)?$/) kind = "crabc"
-        else if (owned && name == "libc.a" && member ~ /^c\.core-[a-f0-9]+\.core\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "crabc"
-        else if (owned && name == "libc.a" && member ~ /^c\.crabc_allocator-[a-f0-9]+\.crabc_allocator\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "allocator"
-        else if (owned && name == "libc.a" && member == "mimalloc-v3.5.0-static.o") kind = "allocator"
+        else if (name == "libc.a" && member ~ /^c\.core-[a-f0-9]+\.core\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "crabc"
+        else if (name == "libc.a" && member ~ /^c\.crabc_allocator-[a-f0-9]+\.crabc_allocator\.[a-f0-9]+-cgu\.[0-9]+\.rcgu\.o\.rcgu\.o$/) kind = "allocator"
         else if (owned && diagnostic && name == "libcrabc-unwind.a" && member == "crabc-unwind.o") kind = "provider"
-        else if (!owned && name == "libc.a" && member == "mimalloc-v3.5.0-static.o") kind = "mimalloc"
         else if (!owned && name == "libunwind.a" && member ~ /^[a-f0-9]+-(UnwindRegistersRestore|UnwindRegistersSave|UnwindLevel1-gcc-ext|UnwindLevel1|libunwind)\.o$/) kind = "unwind"
         else kind = ""
     } else if (index(file, out "/") == 1 && file ~ /\/xtty\..*\.rcgu\.o$/ && member == "") {
@@ -83,10 +81,6 @@ FILENAME == trace || /:\(/ {
     } else kind = ""
 
     if (kind == "") reject("unexpected object " input)
-    if (kind == "allocator" && member == "mimalloc-v3.5.0-static.o") {
-        if (FILENAME == trace) traced_mimalloc = 1
-        else live_mimalloc = 1
-    }
     if (FILENAME == trace) next
     if (kind == "unwind") {
         sub(/^[a-f0-9]+-/, "", member)
@@ -97,14 +91,13 @@ FILENAME == trace || /:\(/ {
 }
 
 END {
-    if (owned && traced_mimalloc && !live_mimalloc) reject("discarded mimalloc allocator")
     if (owned && symbols != 1) reject("missing or repeated linker metadata")
     if (diagnostic && (counts["provider"] != 1 || !counts["panic"])) reject("missing owned panic runtime")
     if (!machine || !dynsym || !relocations || relocations != expected_count) reject("missing or mismatched ELF evidence")
-    if (!counts["xtty"] || !counts["rust"] || !counts["crabc"] ||
+    if (!counts["xtty"] || !counts["rust"] || !counts["crabc"] || !counts["allocator"] ||
         counts["rcrt1.o"] != 1 || counts["crti.o"] != 1 || counts["crtn.o"] != 1 ||
         counts["ghostty_zcu.o"] != 1 || counts["compiler_rt.o"] != 1 ||
-        (owned ? !counts["allocator"] : counts["mimalloc"] != 1 || counts["unwind"] != 5))
+        (!owned && counts["unwind"] != 5))
         reject("incomplete or changed runtime inputs")
     exit failed
 }
