@@ -1,0 +1,27 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-2"
+  },
+  "title": "Owner checks the macOS release candidate on screen",
+  "priority": "P1",
+  "state": "open",
+  "problem": "The on-screen Metal layer, fullscreen start and Finder bundle launch have not been checked. The owner reserved one check at the very end on the release candidate.",
+  "recommendation": "Keep the owner-only check at the end; do not substitute an emulated run or an agent check.",
+  "done_when": [
+    "On Apple Silicon run make test, make lint and make bundle; the owner checks the release candidate on screen once for AppKit, Metal, input, real IME, VoiceOver, trackpad, audio, fullscreen and Finder launch and records results."
+  ],
+  "scope": [
+    "docs/roadmap.md",
+    "scripts/bundle-macos.sh"
+  ],
+  "depends_on": [],
+  "capabilities": [
+    "macos-host"
+  ],
+  "decision_ids": [
+    "XTTY-2/on-screen"
+  ]
+}

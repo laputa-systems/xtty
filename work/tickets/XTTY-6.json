@@ -1,0 +1,22 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xtty",
+    "id": "XTTY-6"
+  },
+  "title": "Broaden user-shader translation coverage",
+  "priority": "P2",
+  "state": "open",
+  "problem": "The Naga translator was compared with the legacy Metal path only for inversion and CRT on two sizes; broader user-shader coverage remains open.",
+  "recommendation": "Add representative trusted user-shader fixtures, error cases and comparisons against the legacy Metal path while retaining the supported subset and GLSL behavior.",
+  "done_when": [
+    "Run make engine test and cargo test --release --locked --workspace; compare representative shader output against the legacy Metal path on macOS."
+  ],
+  "scope": [
+    "crates/shader",
+    "crates/xtty/tests",
+    "docs/roadmap.md"
+  ],
+  "depends_on": []
+}

@@ -17,7 +17,27 @@ defaults:
     shell: bash -euo pipefail {0}
 
 jobs:
+  changes:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      product: ${{ steps.paths.outputs.product }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || '0000000000000000000000000000000000000000' }}
+        run: echo "product=$(sh scripts/ci-product-changed.sh "$BASE" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+      - run: sh scripts/test-ci-product-changed.sh
+
   macos:
+    needs: changes
+    if: ${{ needs.changes.outputs.product == 'true' }}
     name: Test Darwin shader translation (emulated)
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
@@ -41,6 +61,8 @@ jobs:
 
   # Each architecture on its own hardware: emulation hides timing and weak memory ordering.
   linux:
+    needs: changes
+    if: ${{ needs.changes.outputs.product == 'true' }}
     name: Test and qualify (Linux ${{ matrix.arch }} musl)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -105,12 +127,12 @@ jobs:
   # The check that reports for the whole workflow.
   gate:
     name: gate
-    needs: [macos, linux]
+    needs: [changes, macos, linux]
     if: ${{ always() }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Fail unless every job that applies passed
-        if: ${{ needs.linux.result != 'success' || needs.macos.result != 'success' }}
+        if: ${{ needs.changes.result != 'success' || (needs.changes.outputs.product == 'true' && (needs.linux.result != 'success' || needs.macos.result != 'success')) || (needs.changes.outputs.product == 'false' && (needs.linux.result != 'skipped' || needs.macos.result != 'skipped')) || (needs.changes.outputs.product != 'true' && needs.changes.outputs.product != 'false') }}
         run: exit 1
